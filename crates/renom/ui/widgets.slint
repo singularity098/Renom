@@ -22,44 +22,46 @@ export component BigButton inherits Rectangle {
     height: root.button-height;
     min-width: root.button-height;
     horizontal-stretch: 0;
-    border-radius: root.button-height / 2;
-    background: root.primary && root.enabled ? (touch.pressed ? Theme.paint-pressed : Theme.paint)
-        : touch.pressed ? Theme.pressed : touch.has-hover && root.enabled ? Theme.hover : Theme.surface-3;
-    border-width: root.primary && root.enabled ? 0 : 1px;
-    border-color: touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
-    drop-shadow-blur: root.primary && root.enabled ? (touch.has-hover ? 16px : 8px) : 0;
-    drop-shadow-color: root.primary && root.enabled ? Theme.paint-b.transparentize(touch.has-hover ? 45% : 65%) : transparent;
-    opacity: root.enabled ? 1 : 0.4;
 
-    HorizontalLayout {
-        padding-left: root.text == "" ? 0 : 14px;
-        padding-right: root.text == "" ? 0 : 16px;
-        spacing: 7px;
-        alignment: center;
-        if root.icon != "" || root.icon-solid != "": Icon {
-            y: (parent.height - self.height) / 2;
-            width: 18px;
-            height: 18px;
-            line: root.icon;
-            solid: root.icon-solid;
-            weight: 1.8;
-            tint: root.primary && root.enabled ? Theme.on-paint : Theme.text;
+    body := Rectangle {
+        border-radius: root.button-height / 2;
+        background: root.primary && root.enabled ? (touch.pressed ? Theme.paint-pressed : Theme.paint)
+            : touch.pressed ? Theme.pressed : touch.has-hover && root.enabled ? Theme.hover : Theme.surface-3;
+        border-width: root.primary && root.enabled ? 0 : 1px;
+        border-color: touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
+        drop-shadow-blur: root.primary && root.enabled ? (touch.has-hover ? 16px : 8px) : 0;
+        drop-shadow-color: root.primary && root.enabled ? Theme.paint-b.transparentize(touch.has-hover ? 45% : 65%) : transparent;
+        opacity: root.enabled ? 1 : 0.4;
+        HorizontalLayout {
+            padding-left: root.text == "" ? 0 : 14px;
+            padding-right: root.text == "" ? 0 : 16px;
+            spacing: 7px;
+            alignment: center;
+            if root.icon != "" || root.icon-solid != "": Icon {
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                height: 18px;
+                line: root.icon;
+                solid: root.icon-solid;
+                weight: 1.8;
+                tint: root.primary && root.enabled ? Theme.on-paint : Theme.text;
+            }
+            if root.text != "": Text {
+                text: root.text;
+                font-size: Theme.font;
+                font-weight: Theme.regular;
+                vertical-alignment: center;
+                overflow: elide;
+                color: root.primary && root.enabled ? Theme.on-paint : Theme.text;
+            }
         }
-        if root.text != "": Text {
-            text: root.text;
-            font-size: Theme.font;
-            font-weight: Theme.regular;
-            vertical-alignment: center;
-            overflow: elide;
-            color: root.primary && root.enabled ? Theme.on-paint : Theme.text;
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => { root.clicked(); }
         }
+        Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-    Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
 }
 
 // A round icon button. `active` paints it (a toggle that is on).
@@ -76,29 +78,31 @@ export component IconButton inherits Rectangle {
     callback clicked;
     width: root.size;
     height: root.size;
-    border-radius: root.size / 2;
-    background: root.active ? (touch.pressed ? Theme.paint-pressed : Theme.paint)
-        : touch.pressed ? Theme.pressed : touch.has-hover && root.enabled ? #ffffff12 : transparent;
-    border-width: !root.active && (root.outlined || (touch.has-hover && root.enabled)) ? 1px : 0;
-    border-color: touch.has-hover ? Theme.border-hover : Theme.border-strong;
-    drop-shadow-blur: root.active ? 8px : 0;
-    drop-shadow-color: root.active ? Theme.paint-b.transparentize(60%) : transparent;
-    opacity: root.enabled ? 1 : 0.35;
-    Icon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: root.icon-size;
-        height: root.icon-size;
-        line: root.icon;
-        solid: root.icon-solid;
-        weight: root.weight;
-        tint: root.active ? Theme.on-paint : touch.has-hover && root.enabled ? Theme.text : Theme.text-dim;
+    body := Rectangle {
+        border-radius: root.size / 2;
+        background: root.active ? (touch.pressed ? Theme.paint-pressed : Theme.paint)
+            : touch.pressed ? Theme.pressed : touch.has-hover && root.enabled ? #ffffff12 : transparent;
+        border-width: !root.active && (root.outlined || (touch.has-hover && root.enabled)) ? 1px : 0;
+        border-color: touch.has-hover ? Theme.border-hover : Theme.border-strong;
+        drop-shadow-blur: root.active ? 8px : 0;
+        drop-shadow-color: root.active ? Theme.paint-b.transparentize(60%) : transparent;
+        opacity: root.enabled ? 1 : 0.35;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.icon-size;
+            height: root.icon-size;
+            line: root.icon;
+            solid: root.icon-solid;
+            weight: root.weight;
+            tint: root.active ? Theme.on-paint : touch.has-hover && root.enabled ? Theme.text : Theme.text-dim;
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
+        }
+        Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
-    }
-    Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
 }
 
 // An on/off switch (Settings).
@@ -249,13 +253,6 @@ export component Field inherits Rectangle {
     height: Theme.field;
     min-width: 40px;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-small;
-    background: Theme.surface-2;
-    border-width: 1px;
-    border-color: root.error ? Theme.danger
-        : input.has-focus ? Theme.paint-b
-        : touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
-    opacity: root.enabled ? 1 : 0.45;
 
     public function focus-input() { input.focus(); }
     public function select-all() { input.select-all(); }
@@ -264,67 +261,76 @@ export component Field inherits Rectangle {
         if !self.has-focus { root.focus-lost(root.text); }
     }
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: MouseCursor.text;
-        clicked => { input.focus(); }
-    }
-    HorizontalLayout {
-        padding-left: root.icon != "" ? 6px : 8px;
-        padding-right: 4px;
-        spacing: 5px;
-        if root.icon != "": Icon {
-            y: (parent.height - self.height) / 2;
-            width: 15px;
-            height: 15px;
-            line: root.icon;
-            weight: 1.8;
-            tint: Theme.text-dim;
+    body := Rectangle {
+        border-radius: Theme.radius-small;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: root.error ? Theme.danger
+            : input.has-focus ? Theme.paint-b
+            : touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
+        opacity: root.enabled ? 1 : 0.45;
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
         }
-        Rectangle {
-            clip: true;
-            if root.text == "": Text {
-                x: 0;
-                width: parent.width;
-                text: root.placeholder;
-                color: Theme.text-faint;
-                vertical-alignment: center;
-                font-size: Theme.font-small;
-                overflow: elide;
+        HorizontalLayout {
+            padding-left: root.icon != "" ? 6px : 8px;
+            padding-right: 4px;
+            spacing: 5px;
+            if root.icon != "": Icon {
+                y: (parent.height - self.height) / 2;
+                width: 15px;
+                height: 15px;
+                line: root.icon;
+                weight: 1.8;
+                tint: Theme.text-dim;
             }
-            input := TextInput {
-                x: 0;
-                width: parent.width;
-                text <=> root.text;
-                enabled: root.enabled;
-                color: Theme.text;
-                font-size: Theme.font-small + 0.5px;
-                font-family: root.mono ? "DejaVu Sans Mono" : "";
-                vertical-alignment: center;
-                single-line: true;
-                selection-background-color: Theme.paint-c.transparentize(40%);
-                selection-foreground-color: #ffffff;
-                edited => { root.edited(self.text); }
-                accepted => { root.accepted(self.text); }
-                key-pressed(e) => {
-                    if e.text == Key.Escape { root.escape(); return reject; }
-                    reject
+            Rectangle {
+                clip: true;
+                if root.text == "": Text {
+                    x: 0;
+                    width: parent.width;
+                    text: root.placeholder;
+                    color: Theme.text-faint;
+                    vertical-alignment: center;
+                    font-size: Theme.font-small;
+                    overflow: elide;
+                }
+                input := TextInput {
+                    x: 0;
+                    width: parent.width;
+                    text <=> root.text;
+                    enabled: root.enabled;
+                    color: Theme.text;
+                    font-size: Theme.font-small + 0.5px;
+                    font-family: root.mono ? "DejaVu Sans Mono" : "";
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Theme.paint-c.transparentize(40%);
+                    selection-foreground-color: #ffffff;
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(self.text); }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { root.escape(); return reject; }
+                        reject
+                    }
+                }
+            }
+            if root.clearable && root.text != "": IconButton {
+                y: (parent.height - self.height) / 2;
+                size: 20px;
+                icon-size: 12px;
+                icon: Icons.close;
+                clicked => {
+                    root.text = "";
+                    root.edited("");
+                    root.accepted("");
                 }
             }
         }
-        if root.clearable && root.text != "": IconButton {
-            y: (parent.height - self.height) / 2;
-            size: 20px;
-            icon-size: 12px;
-            icon: Icons.close;
-            clicked => {
-                root.text = "";
-                root.edited("");
-                root.accepted("");
-            }
-        }
+        Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
     }
-    Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
 }
 
 // A whole number, typed or stepped (the arrows or the mouse wheel).
@@ -339,11 +345,6 @@ export component NumField inherits Rectangle {
     min-width: 54px;
     preferred-width: 62px;
     horizontal-stretch: 0;
-    border-radius: Theme.radius-small;
-    background: Theme.surface-2;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.paint-b : touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
-    opacity: root.enabled ? 1 : 0.45;
 
     function set(v: int) {
         root.value = max(root.minimum, min(root.maximum, v));
@@ -357,45 +358,6 @@ export component NumField inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: MouseCursor.text;
-        clicked => { input.focus(); }
-        scroll-event(e) => {
-            if e.delta-y > 0 { root.set(root.value + 1); return accept; }
-            if e.delta-y < 0 { root.set(root.value - 1); return accept; }
-            reject
-        }
-    }
-    Rectangle {
-        x: 7px;
-        width: parent.width - 7px - 16px;
-        clip: true;
-        input := TextInput {
-            width: parent.width;
-            height: parent.height;
-            enabled: root.enabled;
-            color: root.value == 0 ? Theme.text-dim : Theme.text;
-            font-size: Theme.font-small + 0.5px;
-            vertical-alignment: center;
-            single-line: true;
-            input-type: InputType.number;
-            selection-background-color: Theme.paint-c.transparentize(40%);
-            selection-foreground-color: #ffffff;
-            edited => {
-                if self.text == "" || self.text == "-" { return; }
-                if self.text.is-float() {
-                    root.value = max(root.minimum, min(root.maximum, self.text.to-float().round()));
-                    root.changed-value(root.value);
-                }
-            }
-            key-pressed(e) => {
-                if e.text == Key.UpArrow { root.set(root.value + 1); return accept; }
-                if e.text == Key.DownArrow { root.set(root.value - 1); return accept; }
-                reject
-            }
-        }
-    }
     // The arrows.
     Rectangle {
         x: parent.width - 17px;
@@ -415,7 +377,53 @@ export component NumField inherits Rectangle {
             }
         }
     }
-    Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
+    body := Rectangle {
+        border-radius: Theme.radius-small;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.paint-b : touch.has-hover && root.enabled ? Theme.border-hover : Theme.border-strong;
+        opacity: root.enabled ? 1 : 0.45;
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+            scroll-event(e) => {
+                if e.delta-y > 0 { root.set(root.value + 1); return accept; }
+                if e.delta-y < 0 { root.set(root.value - 1); return accept; }
+                reject
+            }
+        }
+        Rectangle {
+            x: 7px;
+            width: parent.width - 7px - 16px;
+            clip: true;
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                enabled: root.enabled;
+                color: root.value == 0 ? Theme.text-dim : Theme.text;
+                font-size: Theme.font-small + 0.5px;
+                vertical-alignment: center;
+                single-line: true;
+                input-type: InputType.number;
+                selection-background-color: Theme.paint-c.transparentize(40%);
+                selection-foreground-color: #ffffff;
+                edited => {
+                    if self.text == "" || self.text == "-" { return; }
+                    if self.text.is-float() {
+                        root.value = max(root.minimum, min(root.maximum, self.text.to-float().round()));
+                        root.changed-value(root.value);
+                    }
+                }
+                key-pressed(e) => {
+                    if e.text == Key.UpArrow { root.set(root.value + 1); return accept; }
+                    if e.text == Key.DownArrow { root.set(root.value - 1); return accept; }
+                    reject
+                }
+            }
+        }
+        Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
+    }
 }
 
 // A tick box with its label.
@@ -428,42 +436,44 @@ export component Check inherits Rectangle {
     height: Theme.field - 4px;
     min-width: row.preferred-width;
     horizontal-stretch: 0;
-    opacity: root.enabled ? 1 : 0.4;
-    row := HorizontalLayout {
-        spacing: 6px;
-        Rectangle {
-            y: (parent.height - self.height) / 2;
-            width: 15px;
-            height: 15px;
-            border-radius: 4px;
-            background: root.checked ? Theme.paint : Theme.surface-2;
-            border-width: root.checked ? 0 : 1px;
-            border-color: touch.has-hover ? Theme.border-hover : Theme.border-strong;
-            if root.checked: Icon {
-                width: 13px;
-                height: 13px;
-                line: Icons.check;
-                weight: 3;
-                tint: Theme.on-paint;
+    body := Rectangle {
+        opacity: root.enabled ? 1 : 0.4;
+        row := HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 15px;
+                height: 15px;
+                border-radius: 4px;
+                background: root.checked ? Theme.paint : Theme.surface-2;
+                border-width: root.checked ? 0 : 1px;
+                border-color: touch.has-hover ? Theme.border-hover : Theme.border-strong;
+                if root.checked: Icon {
+                    width: 13px;
+                    height: 13px;
+                    line: Icons.check;
+                    weight: 3;
+                    tint: Theme.on-paint;
+                }
+            }
+            if root.text != "": Text {
+                text: root.text;
+                font-size: Theme.font-small;
+                font-weight: Theme.regular;
+                color: root.checked ? Theme.text : Theme.text-dim;
+                vertical-alignment: center;
             }
         }
-        if root.text != "": Text {
-            text: root.text;
-            font-size: Theme.font-small;
-            font-weight: Theme.regular;
-            color: root.checked ? Theme.text : Theme.text-dim;
-            vertical-alignment: center;
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+            }
         }
+        Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
-        }
-    }
-    Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
 }
 
 // A line of a popup menu, with an optional tick and shortcut.
@@ -475,40 +485,42 @@ export component MenuItem inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked;
     height: 30px;
-    border-radius: 6px;
-    background: touch.has-hover && root.enabled ? #ffffff14 : transparent;
-    opacity: root.enabled ? 1 : 0.4;
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
-        spacing: 8px;
-        Rectangle {
-            width: 16px;
-            if root.checkable && root.checked: Icon {
-                width: 15px;
-                height: 15px;
-                line: Icons.check;
-                weight: 2.4;
-                tint: Theme.paint;
+    body := Rectangle {
+        border-radius: 6px;
+        background: touch.has-hover && root.enabled ? #ffffff14 : transparent;
+        opacity: root.enabled ? 1 : 0.4;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 8px;
+            Rectangle {
+                width: 16px;
+                if root.checkable && root.checked: Icon {
+                    width: 15px;
+                    height: 15px;
+                    line: Icons.check;
+                    weight: 2.4;
+                    tint: Theme.paint;
+                }
+            }
+            Text {
+                text: root.text;
+                color: Theme.text;
+                font-size: Theme.font-small + 0.5px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.shortcut != "": Text {
+                text: root.shortcut;
+                color: Theme.text-faint;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
             }
         }
-        Text {
-            text: root.text;
-            color: Theme.text;
-            font-size: Theme.font-small + 0.5px;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
         }
-        if root.shortcut != "": Text {
-            text: root.shortcut;
-            color: Theme.text-faint;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -525,66 +537,68 @@ export component Dropdown inherits Rectangle {
     min-width: 54px;
     horizontal-stretch: 1;
     height: Theme.field;
-    border-radius: Theme.radius-small;
-    background: touch.pressed ? Theme.pressed : Theme.surface-3;
-    border-width: 1px;
-    border-color: touch.has-hover && root.enabled ? Theme.border-hover : root.current > 0 ? Theme.paint-b.transparentize(40%) : Theme.border-strong;
-    opacity: root.enabled ? 1 : 0.45;
-    Text {
-        x: 8px;
-        width: parent.width - 28px;
-        height: parent.height;
-        text: root.current >= 0 && root.current < root.items.length ? root.items[root.current] : root.placeholder;
-        color: root.current > 0 ? Theme.accent : Theme.text;
-        font-weight: Theme.regular;
-        font-size: Theme.font-small;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-    Icon {
-        x: parent.width - 19px;
-        y: (parent.height - self.height) / 2;
-        width: 12px;
-        height: 12px;
-        line: Icons.chevron-down;
-        weight: 2.2;
-        tint: Theme.text-dim;
-    }
-    touch := TouchArea {
-        enabled: root.enabled && root.items.length > 0;
-        mouse-cursor: self.enabled ? pointer : default;
-        clicked => { list.show(); }
-        scroll-event(e) => {
-            if !root.enabled { return reject; }
-            if e.delta-y < 0 && root.current < root.items.length - 1 { root.picked(root.current + 1); return accept; }
-            if e.delta-y > 0 && root.current > 0 { root.picked(root.current - 1); return accept; }
-            reject
+    body := Rectangle {
+        border-radius: Theme.radius-small;
+        background: touch.pressed ? Theme.pressed : Theme.surface-3;
+        border-width: 1px;
+        border-color: touch.has-hover && root.enabled ? Theme.border-hover : root.current > 0 ? Theme.paint-b.transparentize(40%) : Theme.border-strong;
+        opacity: root.enabled ? 1 : 0.45;
+        Text {
+            x: 8px;
+            width: parent.width - 28px;
+            height: parent.height;
+            text: root.current >= 0 && root.current < root.items.length ? root.items[root.current] : root.placeholder;
+            color: root.current > 0 ? Theme.accent : Theme.text;
+            font-weight: Theme.regular;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
         }
-    }
-    Tip { text: root.tip; hover: touch.has-hover && !touch.pressed; pressed: touch.pressed; }
-    list := PopupWindow {
-        close-policy: close-on-click-outside;
-        x: 0;
-        y: root.height + 3px;
-        width: max(root.width, root.list-width);
-        height: min(root.items.length * 30px + 12px, 400px);
-        Rectangle {
-            background: Theme.popup;
-            border-radius: 9px;
-            border-width: 1px;
-            border-color: Theme.border-strong;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: #000000a0;
-            ScrollView {
-                VerticalLayout {
-                    padding: 5px;
-                    for item[i] in root.items: MenuItem {
-                        text: item;
-                        checkable: true;
-                        checked: i == root.current;
-                        clicked => {
-                            root.picked(i);
-                            list.close();
+        Icon {
+            x: parent.width - 19px;
+            y: (parent.height - self.height) / 2;
+            width: 12px;
+            height: 12px;
+            line: Icons.chevron-down;
+            weight: 2.2;
+            tint: Theme.text-dim;
+        }
+        touch := TouchArea {
+            enabled: root.enabled && root.items.length > 0;
+            mouse-cursor: self.enabled ? pointer : default;
+            clicked => { list.show(); }
+            scroll-event(e) => {
+                if !root.enabled { return reject; }
+                if e.delta-y < 0 && root.current < root.items.length - 1 { root.picked(root.current + 1); return accept; }
+                if e.delta-y > 0 && root.current > 0 { root.picked(root.current - 1); return accept; }
+                reject
+            }
+        }
+        Tip { text: root.tip; hover: touch.has-hover && !touch.pressed; pressed: touch.pressed; }
+        list := PopupWindow {
+            close-policy: close-on-click-outside;
+            x: 0;
+            y: root.height + 3px;
+            width: max(root.width, root.list-width);
+            height: min(root.items.length * 30px + 12px, 400px);
+            Rectangle {
+                background: Theme.popup;
+                border-radius: 9px;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 16px;
+                drop-shadow-color: #000000a0;
+                ScrollView {
+                    VerticalLayout {
+                        padding: 5px;
+                        for item[i] in root.items: MenuItem {
+                            text: item;
+                            checkable: true;
+                            checked: i == root.current;
+                            clicked => {
+                                root.picked(i);
+                                list.close();
+                            }
                         }
                     }
                 }

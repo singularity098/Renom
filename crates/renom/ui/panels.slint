@@ -13,57 +13,59 @@ component Card inherits Rectangle {
     in property <int> number;
     in property <bool> active;
     in property <string> help;
-    background: Theme.surface;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: root.active ? Theme.paint-b.transparentize(35%) : Theme.border;
-    drop-shadow-blur: root.active ? 14px : 0;
-    drop-shadow-color: root.active ? Theme.paint-b.transparentize(82%) : transparent;
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 5px;
-        HorizontalLayout {
-            spacing: 6px;
-            height: 24px;
-            Rectangle {
-                width: 22px;
-                height: 18px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 9px;
-                background: root.active ? Theme.paint : Theme.track;
-                Text {
-                    text: root.number;
-                    font-size: Theme.font-tiny;
+    body := Rectangle {
+        background: Theme.surface;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: root.active ? Theme.paint-b.transparentize(35%) : Theme.border;
+        drop-shadow-blur: root.active ? 14px : 0;
+        drop-shadow-color: root.active ? Theme.paint-b.transparentize(82%) : transparent;
+        VerticalLayout {
+            padding: 10px;
+            padding-top: 6px;
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 6px;
+                height: 24px;
+                Rectangle {
+                    width: 22px;
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 9px;
+                    background: root.active ? Theme.paint : Theme.track;
+                    Text {
+                        text: root.number;
+                        font-size: Theme.font-tiny;
+                        font-weight: Theme.regular;
+                        color: root.active ? Theme.on-paint : Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                title-text := Text {
+                    text: root.title;
+                    font-size: Theme.font;
                     font-weight: Theme.regular;
-                    color: root.active ? Theme.on-paint : Theme.text-dim;
-                    horizontal-alignment: center;
+                    color: root.active ? Theme.accent : Theme.text;
                     vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    ta := TouchArea {}
+                    Tip { text: root.help; hover: ta.has-hover; pressed: ta.pressed; }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    size: 22px;
+                    icon-size: 13px;
+                    icon: Icons.reset-line;
+                    weight: 2;
+                    enabled: root.active;
+                    tip: "Reset this panel";
+                    clicked => { R.reset(root.number); }
                 }
             }
-            title-text := Text {
-                text: root.title;
-                font-size: Theme.font;
-                font-weight: Theme.regular;
-                color: root.active ? Theme.accent : Theme.text;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-                ta := TouchArea {}
-                Tip { text: root.help; hover: ta.has-hover; pressed: ta.pressed; }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                size: 22px;
-                icon-size: 13px;
-                icon: Icons.reset-line;
-                weight: 2;
-                enabled: root.active;
-                tip: "Reset this panel";
-                clicked => { R.reset(root.number); }
-            }
+            @children
         }
-        @children
     }
 }
 
