@@ -4,8 +4,8 @@
 
 A bulk file renamer for Linux, in Rust, with a [Slint](https://slint.dev)
 window in the style of its sibling, [Tabby](https://github.com/singularity098/Tabby).
-It does what Bulk Rename Utility does on Windows, with the same panels in the
-same order, natively on Linux, as one binary with nothing to install. Every
+It offers numbered panels that apply in a fixed order, natively on Linux, as
+one binary with nothing to install. Every
 panel is also an option on the command line, for scripts.
 
 ## The window
@@ -49,7 +49,7 @@ folder; `renom rules.json` with a preset).
   columns, sorting, zoom), Options (retain autonumber, prevent duplicates
   with a format such as `%name% (%count%)`, overwrite, `/` makes folders,
   extensions as part of the name, logging) and Special.
-* **Presets** (Bulk Rename Utility's favourites) are JSON files: Ctrl+S,
+* **Presets** (saved sets of rules) are JSON files: Ctrl+S,
   Ctrl+O. The panels are kept as they were for next time too.
 * **Undo** (Ctrl+Z) puts back the last renaming, from the window or the
   command line, timestamps and attributes included.
@@ -138,5 +138,4 @@ packaging/      the Linux desktop entry
 ## Licence
 
 GPL-3.0-or-later. The Jost font is under the SIL Open Font Licence
-(`assets/fonts/OFL.txt`). Renom is not affiliated with Bulk Rename Utility
-or TGRMN Software.
+(`assets/fonts/OFL.txt`).

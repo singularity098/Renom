@@ -30,8 +30,8 @@ pub struct Id3 {
 }
 
 impl Meta {
-    /// The most recent of the three EXIF dates (by its place in the file,
-    /// as Bulk Rename Utility has it: DateTime, else Digitized, else Original).
+    /// The most recent of the three EXIF dates (by its place in the file:
+    /// DateTime, else Digitized, else Original).
     pub fn taken_recent(&self) -> Option<NaiveDateTime> {
         [self.taken_original, self.taken_digitized, self.taken_modified]
             .into_iter()

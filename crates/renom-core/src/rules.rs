@@ -2,7 +2,7 @@
 //! command line) as one serialisable value, and the code that turns a file's
 //! name into its new name.
 //!
-//! The steps run in this order, as in Bulk Rename Utility: imported rename
+//! The steps run in this order: imported rename
 //! pairs, RegEx (1), Name (2), Replace (3), Special's character
 //! translations (14), Case (4), Remove (5), Move/Copy (6), Add (7),
 //! Auto Date (8), Append Folder Name (9), Numbering (10), Extension (11),
@@ -1129,8 +1129,8 @@ pub fn write_date(date: &NaiveDateTime, d: &AutoDateRule) -> String {
     parts.join(&d.seg)
 }
 
-/// A date written with strftime codes (Bulk Rename Utility's `%z`, the
-/// time zone, becomes the offset).
+/// A date written with strftime codes (`%z`, the time zone,
+/// becomes the offset).
 pub fn custom_date(date: &NaiveDateTime, pattern: &str) -> String {
     use chrono::TimeZone;
     use std::fmt::Write;
