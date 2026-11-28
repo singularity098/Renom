@@ -248,11 +248,11 @@ component AutoDatePanel inherits Card {
     }
     Row {
         Lbl { text: "Type"; width: 34px; }
-        Dropdown { items: ["Created", "Created (new)", "Modified", "Modified (new)", "Accessed", "Current", "Taken (original)", "Taken (digitized)", "Taken (modified)", "Taken (recent)"]; current: R.date-source; list-width: 170px; tip: "Which date. (New): the one Special (14) sets."; picked(i) => { R.date-source = i; R.changed(); } }
+        Dropdown { items: ["Created", "Created (new)", "Modified", "Modified (new)", "Accessed", "Current", "Taken (original)", "Taken (digitized)", "Taken (modified)", "Taken (recent)"]; current: R.date-source; default-index: 2; list-width: 170px; tip: "Which date. (New): the one Special (14) sets."; picked(i) => { R.date-source = i; R.changed(); } }
     }
     Row {
         Lbl { text: "Fmt."; width: 34px; }
-        Dropdown { items: ["DMY", "DMYHM", "DMYHMS", "MDY", "MDYHM", "MDYHMS", "YMD", "YMDHM", "YMDHMS", "Custom"]; current: R.date-format; width: 84px; picked(i) => { R.date-format = i; R.changed(); } }
+        Dropdown { items: ["DMY", "DMYHM", "DMYHMS", "MDY", "MDYHM", "MDYHMS", "YMD", "YMDHM", "YMDHMS", "Custom"]; current: R.date-format; default-index: 6; width: 84px; picked(i) => { R.date-format = i; R.changed(); } }
         Lbl { text: "Sep."; }
         Field { text <=> R.date-sep; tip: "Between the date and the name"; edited => { R.changed(); } }
         Lbl { text: "Seg."; }
@@ -430,7 +430,7 @@ component SpecialPanel inherits Card {
 // All the panels, in columns, scrolling when the window is too small.
 export component Panels inherits Rectangle {
     sv := ScrollView {
-        viewport-width: max(self.visible-width, 1440px);
+        viewport-width: max(self.visible-width, grid.min-width);
         viewport-height: grid.preferred-height;
         grid := HorizontalLayout {
             width: sv.viewport-width;

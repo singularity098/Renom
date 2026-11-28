@@ -532,6 +532,8 @@ export component Dropdown inherits Rectangle {
     in property <string> tip;
     in property <length> list-width: 180px;
     in property <string> placeholder: "–";
+    // The choice that changes nothing (not highlighted).
+    in property <int> default-index: 0;
     callback picked(int);
     preferred-width: 110px;
     min-width: 54px;
@@ -541,14 +543,14 @@ export component Dropdown inherits Rectangle {
         border-radius: Theme.radius-small;
         background: touch.pressed ? Theme.pressed : Theme.surface-3;
         border-width: 1px;
-        border-color: touch.has-hover && root.enabled ? Theme.border-hover : root.current > 0 ? Theme.paint-b.transparentize(40%) : Theme.border-strong;
+        border-color: touch.has-hover && root.enabled ? Theme.border-hover : root.current != root.default-index ? Theme.paint-b.transparentize(40%) : Theme.border-strong;
         opacity: root.enabled ? 1 : 0.45;
         Text {
             x: 8px;
             width: parent.width - 28px;
             height: parent.height;
             text: root.current >= 0 && root.current < root.items.length ? root.items[root.current] : root.placeholder;
-            color: root.current > 0 ? Theme.accent : Theme.text;
+            color: root.current != root.default-index ? Theme.accent : Theme.text;
             font-weight: Theme.regular;
             font-size: Theme.font-small;
             vertical-alignment: center;
