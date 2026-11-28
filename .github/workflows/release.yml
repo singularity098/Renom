@@ -1,0 +1,69 @@
+name: Linux
+
+# Builds the Linux package (x86_64 .tar.gz) on every push, kept as a
+# workflow artifact on the run's page; a v* tag also attaches it to the
+# GitHub release.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # The oldest supported runner, so the binary runs on older distributions
+    # too (glibc is linked dynamically: 2.35 or newer).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libfontconfig-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-release
+      - name: Build
+        run: cargo build --release --locked -p renom
+      - name: Check the libraries it needs
+        # Only libraries every Linux desktop has (the window system's are
+        # loaded when the window opens, so the command line needs none).
+        run: |
+          readelf -d target/release/renom | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | tee needed.txt
+          allowed='^(libc|libm|libdl|libpthread|librt|libgcc_s|libstdc\+\+|libfontconfig|libfreetype|libz|ld-linux-x86-64)\.so'
+          if grep -Ev "$allowed" needed.txt; then
+            echo "::error::the binary needs libraries that may be missing on users' systems (above)"
+            exit 1
+          fi
+      - name: Package
+        id: package
+        run: |
+          # <App>-<version>-<platform>-<architecture>: a tag's version, or
+          # the crate's and the commit for builds between releases.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)-$(git rev-parse --short HEAD)"
+          fi
+          name="Renom-${version}-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp target/release/renom "dist/$name/"
+          strip "dist/$name/renom"
+          cp README.md LICENSE assets/renom-icon.svg packaging/linux/renom.desktop "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.name }}/
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ steps.package.outputs.name }}.tar.gz
+          generate_release_notes: true
