@@ -1,0 +1,285 @@
+// What the window shows and what it asks for, shared with Rust: the
+// renaming rules (one property per field of each panel), the file list,
+// the folder tree, and the app's menus, dialogs and settings.
+
+export struct FileRow {
+    name: string,
+    new-name: string,
+    size: string,
+    kind: string,
+    modified: string,
+    created: string,
+    accessed: string,
+    subdir: string,
+    is-dir: bool,
+    selected: bool,
+    // 0 unchanged, 1 renamed, 2 can't be renamed, 3 renamed with a counter
+    // (Prevent Duplicates).
+    state: int,
+    problem: string,
+    // 0 folder, 1 file, 2 picture, 3 sound, 4 video, 5 document, 6 archive,
+    // 7 code.
+    icon: int,
+}
+
+export struct TreeRow {
+    name: string,
+    path: string,
+    depth: int,
+    expanded: bool,
+    has-children: bool,
+    current: bool,
+    // A place at the top (Home, the file system…), not a folder in a tree.
+    root: bool,
+}
+
+export struct MenuEntry {
+    text: string,
+    shortcut: string,
+    id: string,
+    checkable: bool,
+    checked: bool,
+    enabled: bool,
+    separator: bool,
+}
+
+export struct PreviewRow {
+    old: string,
+    new: string,
+    state: int,
+}
+
+// The renaming rules, field by field. A field edited calls `changed`
+// (Filters: `relist` once its text is finished).
+export global R {
+    // RegEx (1)
+    in-out property <string> regex-pattern;
+    in-out property <string> regex-replace;
+    in-out property <bool> regex-ext;
+    in-out property <bool> regex-simple;
+    in-out property <bool> regex-v2;
+    // Name (2)
+    in-out property <int> name-mode;
+    in-out property <string> name-fixed;
+    // Replace (3)
+    in-out property <string> rep-find;
+    in-out property <string> rep-with;
+    in-out property <bool> rep-case;
+    in-out property <bool> rep-first;
+    // Case (4)
+    in-out property <int> case-mode;
+    in-out property <string> case-except;
+    // Remove (5)
+    in-out property <int> rm-first;
+    in-out property <int> rm-last;
+    in-out property <int> rm-from;
+    in-out property <int> rm-to;
+    in-out property <string> rm-chars;
+    in-out property <string> rm-words;
+    in-out property <int> rm-crop;
+    in-out property <string> rm-crop-text;
+    in-out property <bool> rm-digits;
+    in-out property <bool> rm-letters;
+    in-out property <bool> rm-symbols;
+    in-out property <bool> rm-high;
+    in-out property <bool> rm-accents;
+    in-out property <bool> rm-trim;
+    in-out property <bool> rm-ds;
+    in-out property <int> rm-dots;
+    // Move/Copy (6)
+    in-out property <int> mc-source;
+    in-out property <int> mc-count;
+    in-out property <int> mc-target;
+    in-out property <int> mc-pos;
+    in-out property <string> mc-sep;
+    // Add (7)
+    in-out property <string> add-prefix;
+    in-out property <string> add-insert;
+    in-out property <int> add-at;
+    in-out property <string> add-suffix;
+    in-out property <bool> add-word-space;
+    // Auto Date (8)
+    in-out property <int> date-mode;
+    in-out property <int> date-at;
+    in-out property <int> date-source;
+    in-out property <int> date-format;
+    in-out property <string> date-sep;
+    in-out property <string> date-seg;
+    in-out property <string> date-custom;
+    in-out property <bool> date-century;
+    in-out property <int> date-offset;
+    // Append Folder Name (9)
+    in-out property <int> folder-mode;
+    in-out property <string> folder-sep;
+    in-out property <int> folder-levels;
+    // Numbering (10)
+    in-out property <int> num-mode;
+    in-out property <int> num-at;
+    in-out property <int> num-start;
+    in-out property <int> num-incr;
+    in-out property <int> num-pad;
+    in-out property <string> num-sep;
+    in-out property <int> num-break;
+    in-out property <bool> num-folder;
+    in-out property <int> num-style;
+    in-out property <int> num-base;
+    in-out property <int> num-case;
+    // Extension (11)
+    in-out property <int> ext-mode;
+    in-out property <string> ext-text;
+    // Filters (12)
+    in-out property <string> f-mask;
+    in-out property <bool> f-regex;
+    in-out property <bool> f-case;
+    in-out property <bool> f-files;
+    in-out property <bool> f-folders;
+    in-out property <bool> f-hidden;
+    in-out property <bool> f-sub;
+    in-out property <int> f-levels;
+    in-out property <int> f-name-min;
+    in-out property <int> f-name-max;
+    in-out property <int> f-path-min;
+    in-out property <int> f-path-max;
+    in-out property <string> f-condition;
+    // New Location (13)
+    in-out property <int> loc-mode;
+    in-out property <string> loc-path;
+    // Special (14)
+    in-out property <int> sp-ro;
+    in-out property <int> sp-exec;
+    in-out property <int> sp-hidden;
+    in-out property <int> sp-mod-mode;
+    in-out property <string> sp-mod-value;
+    in-out property <string> sp-mod-delta;
+    in-out property <int> sp-acc-mode;
+    in-out property <string> sp-acc-value;
+    in-out property <string> sp-acc-delta;
+    in-out property <string> sp-translations;
+    in-out property <string> sp-js;
+
+    // Which panels change anything (by number, 1 to 14; 0 unused).
+    in property <[bool]> active: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
+    // Problems to show by their fields.
+    in property <string> regex-error;
+    in property <string> mask-error;
+    in property <string> js-error;
+    in property <string> condition-error;
+    // Imported rename pairs.
+    in property <int> pairs;
+
+    callback changed();
+    callback relist();
+    callback reset(int);
+    callback browse-location();
+    // Opens the larger editor for a field ("translations", "js",
+    // "condition", or any field's name for Zoom).
+    callback edit(string);
+}
+
+export global Files {
+    in property <[FileRow]> rows;
+    in property <int> selected-count;
+    in property <int> changing-count;
+    in property <int> error-count;
+    in property <int> sort-key;
+    in property <bool> sort-desc;
+    in property <bool> show-size: true;
+    in property <bool> show-kind: true;
+    in property <bool> show-modified: true;
+    in property <bool> show-created: false;
+    in property <bool> show-accessed: false;
+    in property <bool> show-subdir: false;
+    in property <bool> grid: false;
+    // The row whose new name is being typed (F2), -1 for none.
+    in-out property <int> editing: -1;
+    in property <int> scroll-to: -1;
+
+    callback click(int, bool, bool);
+    callback activate(int);
+    callback sort-by(int);
+    callback context(int);
+    callback manual-rename(int, string);
+}
+
+export global Tree {
+    in property <[TreeRow]> rows;
+    in-out property <length> width: 260px;
+    callback toggle(int);
+    callback open(int);
+    callback set-width(length);
+}
+
+export global App {
+    in property <string> path;
+    in-out property <string> path-text;
+    in property <string> status;
+    in property <bool> can-undo;
+    in property <bool> can-back;
+    in property <bool> can-forward;
+    in property <string> preset-name;
+
+    // The menus, as Rust builds them.
+    in property <[MenuEntry]> menu-actions;
+    in property <[MenuEntry]> menu-list;
+    in property <[MenuEntry]> menu-display;
+    in property <[MenuEntry]> menu-options;
+    in property <[MenuEntry]> menu-special;
+
+    // Layout.
+    in-out property <bool> show-tree: true;
+    in-out property <float> split: 0.48;
+    // 0 normal, 1 bigger list (some panels folded), 2 list only.
+    in-out property <int> list-size: 0;
+    in property <bool> show-viewer;
+    in property <image> viewer-image;
+    in property <string> viewer-caption;
+
+    // A question before acting ("rename 12 files?").
+    in property <bool> ask-shown;
+    in property <string> ask-title;
+    in property <string> ask-text;
+    in property <string> ask-yes: "OK";
+    in property <bool> ask-danger;
+    // A message (an error, the result of renaming).
+    in property <bool> note-shown;
+    in property <string> note-title;
+    in property <string> note-text;
+    // The larger text editor (Zoom, translations, JavaScript…).
+    in property <bool> editor-shown;
+    in property <string> editor-title;
+    in property <string> editor-help;
+    in-out property <string> editor-text;
+    in property <bool> editor-mono;
+    // The full list of changes (Preview), Debug New Name, the rename pairs.
+    in property <bool> list-shown;
+    in property <string> list-title;
+    in property <string> list-help;
+    in property <[PreviewRow]> list-rows;
+    in property <string> list-yes;
+
+    in property <bool> about-shown;
+    in-out property <bool> settings-shown;
+
+    // Settings.
+    in-out property <float> zoom: 1;
+    in property <bool> confirm-before;
+    in property <bool> confirm-after;
+    in property <bool> auto-select;
+    in property <bool> remember-rules;
+    in property <string> log-path;
+    in property <string> version;
+
+    callback action(string);
+    // A key the focused field didn't take: (text, ctrl, shift, alt) →
+    // whether it did something.
+    callback key(string, bool, bool, bool) -> bool;
+    callback navigate(string);
+    callback answer(bool);
+    callback editor-done(bool);
+    callback list-done(bool);
+    callback set-setting(string, bool);
+    callback set-theme(int);
+    callback zoom-by(int);
+    callback choose-log();
+    callback set-split(float);
+}

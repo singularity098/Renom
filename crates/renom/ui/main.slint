@@ -1,0 +1,478 @@
+// Renom's window, in Tabby's style.
+//
+// Layout: a slim title bar on top (the logo, the menus, presets, undo,
+// settings and the window's buttons), the folder tree on the left and the
+// file list on the right under it, the renaming panels below them (the
+// line between dragged to share the height), and the status bar with the
+// Rename button along the bottom.
+import "../../../assets/fonts/Jost-Light.ttf";
+import "../../../assets/fonts/Jost-Regular.ttf";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ThemeLook } from "theme.slint";
+import { IconButton, BigButton, Field, MenuItem, Tips, Tip } from "widgets.slint";
+import { Icon, Icons, IconArt } from "icons.slint";
+import { TooltipLayer } from "tooltip.slint";
+import { R, Files, Tree, App, FileRow, TreeRow, MenuEntry, PreviewRow } from "state.slint";
+import { FileList } from "filelist.slint";
+import { FolderTree } from "tree.slint";
+import { Panels } from "panels.slint";
+import { AskDialog, NoteDialog, EditorDialog, ListDialog, AboutDialog, SettingsPanel } from "dialogs.slint";
+
+export { Theme, IconArt, R, Files, Tree, App, FileRow, TreeRow, MenuEntry, PreviewRow }
+
+component ResizeHandle inherits TouchArea {
+    in property <string> direction;
+    callback start(string);
+    mouse-cursor: root.direction == "n" || root.direction == "s" ? ns-resize
+        : root.direction == "e" || root.direction == "w" ? ew-resize
+        : root.direction == "nw" || root.direction == "se" ? nwse-resize
+        : nesw-resize;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+            root.start(root.direction);
+        }
+    }
+}
+
+// A menu in the title bar.
+component MenuButton inherits Rectangle {
+    in property <string> text;
+    in property <[MenuEntry]> entries;
+    callback done;
+    height: 30px;
+    width: label.preferred-width + 22px;
+    border-radius: 8px;
+    background: touch.pressed ? Theme.pressed : touch.has-hover ? #ffffff12 : transparent;
+    label := Text {
+        text: root.text;
+        font-size: Theme.font-small + 1px;
+        font-weight: Theme.regular;
+        color: touch.has-hover ? Theme.text : Theme.text-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { clicked => { menu.show(); } }
+    menu := PopupWindow {
+        close-policy: close-on-click-outside;
+        x: 0;
+        y: root.height + 4px;
+        width: 330px;
+        height: list.preferred-height;
+        Rectangle {
+            background: Theme.popup;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #000000b0;
+            list := VerticalLayout {
+                padding: 5px;
+                for e in root.entries: Rectangle {
+                    height: e.separator ? 9px : 30px;
+                    if e.separator: Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Theme.border; }
+                    if !e.separator: MenuItem {
+                        width: parent.width;
+                        text: e.text;
+                        shortcut: e.shortcut;
+                        checkable: e.checkable;
+                        checked: e.checked;
+                        enabled: e.enabled;
+                        clicked => {
+                            menu.close();
+                            App.action(e.id);
+                            root.done();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component TopBar inherits Rectangle {
+    in property <bool> maximized;
+    in property <bool> fullscreen;
+    callback start-drag;
+    callback toggle-maximize;
+    callback minimize;
+    callback close-window;
+    callback toggle-fullscreen;
+    callback done;
+    background: #00000066;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    TouchArea {
+        property <bool> armed;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left {
+                if e.kind == PointerEventKind.down { self.armed = true; }
+                if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { self.armed = false; }
+            }
+        }
+        moved => {
+            if self.armed && self.pressed && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                self.armed = false;
+                root.start-drag();
+            }
+        }
+        double-clicked => { self.armed = false; root.toggle-maximize(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 2px;
+        Image {
+            y: (parent.height - self.height) / 2;
+            width: 24px;
+            height: 24px;
+            source: @image-url("../../../assets/renom-icon-small.svg");
+        }
+        Rectangle { width: 6px; }
+        Text {
+            text: "Renom";
+            font-size: Theme.font + 3px;
+            font-weight: Theme.regular;
+            letter-spacing: 1px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Rectangle { width: 14px; }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Actions"; entries: App.menu-actions; done => { root.done(); } }
+        MenuButton { y: (parent.height - self.height) / 2; text: "List"; entries: App.menu-list; done => { root.done(); } }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Display"; entries: App.menu-display; done => { root.done(); } }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Options"; entries: App.menu-options; done => { root.done(); } }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Special"; entries: App.menu-special; done => { root.done(); } }
+        Rectangle { width: 8px; }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.folder-open-line; tip: "Open a preset (Ctrl+O)"; clicked => { App.action("preset-open"); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.save-line; tip: "Save the rules as a preset (Ctrl+S)"; clicked => { App.action("preset-save"); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.undo-line; enabled: App.can-undo; tip: "Undo the last renaming (Ctrl+Z)"; clicked => { App.action("undo"); } }
+        Text {
+            text: App.preset-name;
+            font-size: Theme.font-small;
+            color: Theme.text-faint;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.info-line; tip: "About Renom"; clicked => { App.action("about"); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.gear-line; tip: "Settings"; clicked => { App.settings-shown = true; } }
+        IconButton { y: (parent.height - self.height) / 2; icon: root.fullscreen ? Icons.fullscreen-exit-line : Icons.fullscreen-line; tip: root.fullscreen ? "Leave fullscreen (F11)" : "Fullscreen (F11)"; clicked => { root.toggle-fullscreen(); } }
+        if !root.fullscreen: IconButton { y: (parent.height - self.height) / 2; icon: Icons.minimize-line; tip: "Minimise"; clicked => { root.minimize(); } }
+        if !root.fullscreen: IconButton { y: (parent.height - self.height) / 2; icon: root.maximized ? Icons.restore-line : Icons.maximize-line; weight: 1.6; tip: root.maximized ? "Restore" : "Maximise"; clicked => { root.toggle-maximize(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.close; tip: "Quit"; clicked => { root.close-window(); } }
+    }
+}
+
+// The path above the list, with the buttons to move about.
+component PathBar inherits HorizontalLayout {
+    callback done;
+    spacing: 4px;
+    IconButton { y: (parent.height - self.height) / 2; size: 30px; icon-size: 16px; icon: Icons.back-line; enabled: App.can-back; tip: "Back (Alt+Left)"; clicked => { App.action("back"); root.done(); } }
+    IconButton { y: (parent.height - self.height) / 2; size: 30px; icon-size: 16px; icon: Icons.forward-line; enabled: App.can-forward; tip: "Forward (Alt+Right)"; clicked => { App.action("forward"); root.done(); } }
+    IconButton { y: (parent.height - self.height) / 2; size: 30px; icon-size: 16px; icon: Icons.up-line; tip: "The folder above (Backspace)"; clicked => { App.action("up"); root.done(); } }
+    IconButton { y: (parent.height - self.height) / 2; size: 30px; icon-size: 16px; icon: Icons.refresh-line; tip: "List again (F5)"; clicked => { App.action("refresh"); root.done(); } }
+    path := Field {
+        y: (parent.height - self.height) / 2;
+        text <=> App.path-text;
+        icon: Icons.folder-line;
+        tip: "The folder listed: type a path and press Enter (Ctrl+J)";
+        accepted(t) => { App.navigate(t); root.done(); }
+        escape => { App.path-text = App.path; root.done(); }
+    }
+    public function focus-path() { path.focus-input(); path.select-all(); }
+}
+
+export component MainWindow inherits Window {
+    title: App.path == "" ? "Renom" : "Renom — " + App.path;
+    no-frame: true;
+    icon: @image-url("../../../assets/renom-icon.svg");
+    background: Theme.bg;
+    min-width: 960px;
+    min-height: 600px;
+    in property <length> start-width: 1560px;
+    in property <length> start-height: 940px;
+    preferred-width: root.start-width;
+    preferred-height: root.start-height;
+    default-font-size: Theme.font;
+    default-font-family: "Jost";
+    default-font-weight: Theme.light;
+
+    in property <bool> fullscreen;
+    in property <bool> window-maximized;
+    in-out property <string> toast;
+    in property <bool> toast-error;
+
+    callback start-drag;
+    callback start-resize(string);
+    callback minimize-window;
+    callback toggle-maximize;
+    callback close-window;
+    callback toggle-fullscreen;
+
+    property <length> top-inset: root.fullscreen ? 0 : 44px;
+    property <length> pad: 12px;
+    property <length> bottom-height: 54px;
+    property <bool> framed: !root.fullscreen && !root.window-maximized;
+    property <length> body-top: root.top-inset + 10px;
+    property <length> body-height: root.height - root.body-top - root.bottom-height;
+    property <length> upper-height: App.list-size == 2 ? root.body-height
+        : max(180px, min(root.body-height - 120px, root.body-height * (App.list-size == 1 ? max(App.split, 0.72) : App.split)));
+    property <length> tree-width: App.show-tree ? max(160px, min(Tree.width, root.width * 0.4)) : 0;
+    property <length> viewer-width: App.show-viewer ? 250px : 0;
+
+    public function focus-list() { keys.focus(); }
+    public function focus-path() { pathbar.focus-path(); }
+
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape && App.settings-shown { App.settings-shown = false; return accept; }
+            if App.key(e.text, e.modifiers.control || e.modifiers.meta, e.modifiers.shift, e.modifiers.alt) { return accept; }
+            reject
+        }
+
+        // ------------------------------------------------- the upper half
+        if App.show-tree: FolderTree {
+            x: root.pad;
+            y: root.body-top;
+            width: root.tree-width - 8px;
+            height: root.upper-height;
+        }
+        // The tree's right edge, dragged.
+        if App.show-tree: Rectangle {
+            x: root.pad + root.tree-width - 8px;
+            y: root.body-top;
+            width: 8px;
+            height: root.upper-height;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 3px;
+                height: min(60px, parent.height * 0.3);
+                border-radius: 1.5px;
+                background: edge.has-hover || edge.pressed ? Theme.paint : transparent;
+            }
+            edge := TouchArea {
+                mouse-cursor: ew-resize;
+                moved => {
+                    if self.pressed {
+                        Tree.width = max(160px, min(root.width * 0.4, root.tree-width + self.mouse-x - self.pressed-x));
+                    }
+                }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left { Tree.set-width(Tree.width); }
+                }
+            }
+        }
+        pathbar := PathBar {
+            x: root.pad + root.tree-width;
+            y: root.body-top;
+            width: root.width - self.x - root.pad;
+            height: 32px;
+            done => { keys.focus(); }
+        }
+        FileList {
+            x: root.pad + root.tree-width;
+            y: root.body-top + 38px;
+            width: root.width - self.x - root.pad - (App.show-viewer ? root.viewer-width + 8px : 0);
+            height: root.upper-height - 38px;
+            clicked-list => { keys.focus(); }
+        }
+        if App.show-viewer: Rectangle {
+            x: root.width - root.pad - root.viewer-width;
+            y: root.body-top + 38px;
+            width: root.viewer-width;
+            height: root.upper-height - 38px;
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Image {
+                    source: App.viewer-image;
+                    image-fit: contain;
+                    vertical-stretch: 1;
+                }
+                Text {
+                    text: App.viewer-caption;
+                    color: Theme.text-dim;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // The line between the list and the panels, dragged.
+        if App.list-size < 2: Rectangle {
+            x: root.pad;
+            y: root.body-top + root.upper-height;
+            width: root.width - 2 * root.pad;
+            height: 10px;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(80px, parent.width * 0.3);
+                height: 3px;
+                border-radius: 1.5px;
+                background: split.has-hover || split.pressed ? Theme.paint : Theme.track;
+            }
+            split := TouchArea {
+                mouse-cursor: ns-resize;
+                moved => {
+                    if self.pressed {
+                        App.split = max(0.2, min(0.85, (root.upper-height + self.mouse-y - self.pressed-y) / root.body-height));
+                        App.list-size = 0;
+                    }
+                }
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.up && e.button == PointerEventButton.left { App.set-split(App.split); }
+                }
+                double-clicked => { App.split = 0.48; App.set-split(0.48); }
+            }
+        }
+
+        // ------------------------------------------------------ the panels
+        if App.list-size < 2: Panels {
+            x: root.pad;
+            y: root.body-top + root.upper-height + 10px;
+            width: root.width - 2 * root.pad;
+            height: max(0, root.body-height - root.upper-height - 10px);
+        }
+
+        // ------------------------------------------------- the status bar
+        Rectangle {
+            y: root.height - root.bottom-height;
+            height: root.bottom-height;
+            HorizontalLayout {
+                padding-left: root.pad + 4px;
+                padding-right: root.pad;
+                padding-top: 8px;
+                padding-bottom: 10px;
+                spacing: 10px;
+                Text {
+                    text: App.status;
+                    color: Files.error-count > 0 ? Theme.danger.brighter(20%) : Theme.text-dim;
+                    font-size: Theme.font-small + 0.5px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if R.pairs > 0: BigButton {
+                    text: R.pairs + " rename pairs";
+                    tip: "Rename pairs imported: click to see them (Actions menu to clear)";
+                    clicked => { App.action("pairs-view"); }
+                }
+                BigButton {
+                    icon: Icons.reset-line;
+                    text: "Reset";
+                    tip: "Every renaming panel back to how it starts (Ctrl+T); not Filters or New Location";
+                    clicked => { App.action("reset-all"); keys.focus(); }
+                }
+                BigButton {
+                    icon: Icons.preview-line;
+                    icon-solid: Icons.preview-solid;
+                    text: "Preview";
+                    enabled: Files.selected-count > 0;
+                    tip: "Every change, listed (Ctrl+P)";
+                    clicked => { App.action("preview"); }
+                }
+                BigButton {
+                    icon: Icons.rename-line;
+                    text: Files.selected-count > 0 ? "Rename " + Files.selected-count : "Rename";
+                    primary: true;
+                    enabled: Files.selected-count > 0;
+                    tip: Files.selected-count > 0 ? "Rename the selected entries (Ctrl+R)" : "Select the entries to rename in the list first";
+                    clicked => { App.action("rename"); }
+                }
+            }
+        }
+    }
+
+    if !root.fullscreen: TopBar {
+        y: 0;
+        height: root.top-inset;
+        maximized: root.window-maximized;
+        fullscreen: root.fullscreen;
+        start-drag => { root.start-drag(); }
+        toggle-maximize => { root.toggle-maximize(); }
+        minimize => { root.minimize-window(); }
+        close-window => { root.close-window(); }
+        toggle-fullscreen => { root.toggle-fullscreen(); }
+        done => { keys.focus(); }
+    }
+    if root.fullscreen: IconButton {
+        x: root.width - 44px;
+        y: 6px;
+        icon: Icons.fullscreen-exit-line;
+        tip: "Leave fullscreen (F11)";
+        clicked => { root.toggle-fullscreen(); }
+    }
+
+    if root.toast != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - root.bottom-height - self.height - 14px;
+        width: min(root.width - 40px, toast-text.preferred-width + 40px);
+        height: 42px;
+        border-radius: 21px;
+        background: Theme.popup;
+        border-width: 1px;
+        border-color: root.toast-error ? Theme.danger : Theme.border-strong;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #000000a0;
+        toast-text := Text {
+            text: root.toast;
+            color: root.toast-error ? Theme.danger.brighter(40%) : Theme.text;
+            font-size: Theme.font-small + 1px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        TouchArea { clicked => { root.toast = ""; } }
+    }
+
+    // Settings, over everything.
+    if App.settings-shown: Rectangle {
+        background: #0000008c;
+        TouchArea { clicked => { App.settings-shown = false; keys.focus(); } }
+    }
+    SettingsPanel {
+        property <length> panel-width: min(520px, root.width * 0.9);
+        y: root.top-inset;
+        width: self.panel-width;
+        height: root.height - root.top-inset;
+        x: App.settings-shown ? root.width - self.panel-width : root.width;
+        visible: self.x < root.width;
+        animate x { duration: Theme.slide; easing: ease-out; }
+        close => { App.settings-shown = false; keys.focus(); }
+    }
+
+    if App.editor-shown: EditorDialog { width: root.width; height: root.height; }
+    if App.list-shown: ListDialog { width: root.width; height: root.height; }
+    if App.about-shown: AboutDialog { width: root.width; height: root.height; }
+    if App.note-shown: NoteDialog { width: root.width; height: root.height; }
+    if App.ask-shown: AskDialog { width: root.width; height: root.height; }
+
+    if root.framed: Rectangle {
+        property <length> b: 5px;
+        property <length> c: 14px;
+        ResizeHandle { direction: "n"; x: parent.c; y: 0; width: root.width - 2 * parent.c; height: parent.b; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "s"; x: parent.c; y: root.height - parent.b; width: root.width - 2 * parent.c; height: parent.b; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "w"; x: 0; y: parent.c; width: parent.b; height: root.height - 2 * parent.c; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "e"; x: root.width - parent.b; y: parent.c; width: parent.b; height: root.height - 2 * parent.c; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "nw"; x: 0; y: 0; width: parent.c; height: parent.c; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "ne"; x: root.width - parent.c; y: 0; width: parent.c; height: parent.c; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "sw"; x: 0; y: root.height - parent.c; width: parent.c; height: parent.c; start(d) => { root.start-resize(d); } }
+        ResizeHandle { direction: "se"; x: root.width - parent.c; y: root.height - parent.c; width: parent.c; height: parent.c; start(d) => { root.start-resize(d); } }
+    }
+
+    TooltipLayer {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+}

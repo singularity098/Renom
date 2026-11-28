@@ -1,0 +1,325 @@
+// Dialogs over the window: a question before acting, a message, the larger
+// text editor, the list of changes (Preview, Debug New Name, the rename
+// pairs), About, and Settings sliding in from the right.
+import { ListView, ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { IconButton, BigButton, Toggle, Chip, SectionTitle, SettingRow, Stepper } from "widgets.slint";
+import { App, Files, PreviewRow } from "state.slint";
+
+export component Modal inherits Rectangle {
+    in property <string> heading;
+    in property <length> card-width: 520px;
+    in property <length> card-height: 300px;
+    callback close;
+    callback enter;
+    background: Theme.scrim;
+    TouchArea { }
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            if e.text == Key.Return && !e.modifiers.shift { root.enter(); return accept; }
+            reject
+        }
+        Rectangle {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            width: min(root.width - 32px, root.card-width);
+            height: min(root.height - 32px, root.card-height);
+            background: Theme.popup;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: #000000c0;
+            TouchArea {}
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                HorizontalLayout {
+                    Text {
+                        text: root.heading;
+                        font-size: Theme.font-large;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    IconButton { icon: Icons.close; tip: "Close (Esc)"; clicked => { root.close(); } }
+                }
+                @children
+            }
+        }
+    }
+}
+
+export component AskDialog inherits Modal {
+    heading: App.ask-title;
+    card-height: 240px;
+    close => { App.answer(false); }
+    enter => { App.answer(true); }
+    Text {
+        text: App.ask-text;
+        color: Theme.text;
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        BigButton { text: "Cancel"; clicked => { App.answer(false); } }
+        BigButton { text: App.ask-yes; primary: true; clicked => { App.answer(true); } }
+    }
+}
+
+export component NoteDialog inherits Modal {
+    heading: App.note-title;
+    card-height: 320px;
+    card-width: 600px;
+    close => { App.action("close-note"); }
+    enter => { App.action("close-note"); }
+    ScrollView {
+        vertical-stretch: 1;
+        Text {
+            text: App.note-text;
+            color: Theme.text;
+            wrap: word-wrap;
+            font-size: Theme.font-small + 1px;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        BigButton { text: "OK"; primary: true; clicked => { App.action("close-note"); } }
+    }
+}
+
+export component EditorDialog inherits Modal {
+    heading: App.editor-title;
+    card-width: 760px;
+    card-height: 560px;
+    close => { App.editor-done(false); }
+    if App.editor-help != "": Text {
+        text: App.editor-help;
+        color: Theme.text-dim;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    TextEdit {
+        text <=> App.editor-text;
+        vertical-stretch: 1;
+        font-size: Theme.font-small + 1px;
+        wrap: no-wrap;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        BigButton { text: "Cancel"; clicked => { App.editor-done(false); } }
+        BigButton { text: "OK"; primary: true; clicked => { App.editor-done(true); } }
+    }
+}
+
+export component ListDialog inherits Modal {
+    heading: App.list-title;
+    card-width: 860px;
+    card-height: 620px;
+    close => { App.list-done(false); }
+    if App.list-help != "": Text {
+        text: App.list-help;
+        color: Theme.text-dim;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.surface-2;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Theme.border;
+        clip: true;
+        ListView {
+            for row in App.list-rows: Rectangle {
+                height: 26px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    Text {
+                        width: 45%;
+                        text: row.old;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: row.state == 0 ? "" : "→";
+                        color: Theme.text-faint;
+                        vertical-alignment: center;
+                        width: 16px;
+                    }
+                    Text {
+                        text: row.new;
+                        color: row.state == 2 ? Theme.danger : row.state == 3 ? Theme.warn : row.state == 1 ? Theme.accent : Theme.text-dim;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        BigButton { text: App.list-yes == "" ? "Close" : "Cancel"; clicked => { App.list-done(false); } }
+        if App.list-yes != "": BigButton { text: App.list-yes; primary: true; clicked => { App.list-done(true); } }
+    }
+}
+
+export component AboutDialog inherits Modal {
+    heading: "About Renom";
+    card-width: 600px;
+    card-height: 470px;
+    close => { App.action("close-about"); }
+    enter => { App.action("close-about"); }
+    Image {
+        source: @image-url("../../../assets/renom-logo.svg");
+        height: 150px;
+        image-fit: contain;
+    }
+    Text {
+        text: "Version " + App.version;
+        color: Theme.accent;
+        horizontal-alignment: center;
+        font-weight: Theme.regular;
+    }
+    Text {
+        text: "A bulk file renamer for Linux: regular expressions, replacing, removing, case, numbering, dates, folder names, EXIF and MP3 tags, attributes and timestamps, and JavaScript, in a window or on the command line (renom --help).\n\nIts panels follow Bulk Rename Utility's, so they work as you know them. GPL-3.0-or-later. The Jost font is under the SIL Open Font Licence.";
+        color: Theme.text-dim;
+        font-size: Theme.font-small + 1px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-stretch: 1;
+    }
+    HorizontalLayout {
+        alignment: center;
+        BigButton { text: "OK"; primary: true; clicked => { App.action("close-about"); } }
+    }
+}
+
+component Card inherits Rectangle {
+    background: Theme.surface-2;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: Theme.pad;
+        spacing: 4px;
+        @children
+    }
+}
+
+export component SettingsPanel inherits Rectangle {
+    callback close;
+    background: Theme.popup;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #000000c0;
+    TouchArea {}
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 10px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                line: Icons.gear-line;
+                weight: 1.6;
+                tint: Theme.paint;
+            }
+            Text {
+                text: "Settings";
+                font-size: Theme.font-title;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconButton { icon: Icons.close; tip: "Close (Esc)"; clicked => { root.close(); } }
+        }
+        ScrollView {
+            VerticalLayout {
+                spacing: 12px;
+                padding-right: 10px;
+                alignment: start;
+                SectionTitle { text: "LOOK"; }
+                Card {
+                    Text { text: "Theme"; color: Theme.text; }
+                    Rectangle {
+                        height: 32px * ceil(Theme.names.length / 4) + 8px * (ceil(Theme.names.length / 4) - 1);
+                        for name[i] in Theme.names: Chip {
+                            x: mod(i, 4) * (parent.width / 4);
+                            y: floor(i / 4) * 40px;
+                            width: parent.width / 4 - 8px;
+                            text: name;
+                            selected: i == Theme.index;
+                            clicked => { App.set-theme(i); }
+                        }
+                    }
+                    SettingRow {
+                        label: "Zoom";
+                        detail: "Everything bigger or smaller (Ctrl+plus, Ctrl+minus, Ctrl+0)";
+                        Stepper { text: round(App.zoom * 100) + "%"; step(d) => { App.zoom-by(d); } }
+                    }
+                }
+                SectionTitle { text: "RENAMING"; }
+                Card {
+                    SettingRow {
+                        label: "Ask before renaming";
+                        detail: "How many will be renamed, and a last chance to stop";
+                        Toggle { y: (parent.height - self.height) / 2; checked: App.confirm-before; toggled(v) => { App.set-setting("confirm-before", v); } }
+                    }
+                    SettingRow {
+                        label: "Report after renaming";
+                        detail: "A message when it's done (else a short note at the bottom)";
+                        Toggle { y: (parent.height - self.height) / 2; checked: App.confirm-after; toggled(v) => { App.set-setting("confirm-after", v); } }
+                    }
+                    SettingRow {
+                        label: "Select everything listed";
+                        detail: "Each folder opens with all its entries selected";
+                        Toggle { y: (parent.height - self.height) / 2; checked: App.auto-select; toggled(v) => { App.set-setting("auto-select", v); } }
+                    }
+                    SettingRow {
+                        label: "Keep the rules";
+                        detail: "The panels as they were when Renom closed, next time it opens";
+                        Toggle { y: (parent.height - self.height) / 2; checked: App.remember-rules; toggled(v) => { App.set-setting("remember-rules", v); } }
+                    }
+                    SettingRow {
+                        label: "Log renaming to a file";
+                        detail: App.log-path == "" ? "Off" : App.log-path;
+                        BigButton { y: (parent.height - self.height) / 2; text: App.log-path == "" ? "Choose…" : "Stop"; clicked => { if App.log-path == "" { App.choose-log(); } else { App.action("log-off"); } } }
+                    }
+                }
+                SectionTitle { text: "THE LIST"; }
+                Card {
+                    SettingRow {
+                        label: "Alternate row shading";
+                        Toggle { y: (parent.height - self.height) / 2; checked: Files.grid; toggled(v) => { App.set-setting("grid", v); } }
+                    }
+                    SettingRow {
+                        label: "Size, Type, Modified, Created, Accessed";
+                        detail: "The columns shown are picked in the Display menu";
+                    }
+                }
+                Text {
+                    text: "Renom " + App.version + ". Settings are kept in ~/.config/renom/settings.json.";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

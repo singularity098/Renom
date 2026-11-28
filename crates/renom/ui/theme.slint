@@ -1,0 +1,97 @@
+// Renom's look, after Tabby's (and Chippy's and Carlita's): a flat dark
+// background, every box translucent black over it with a hairline grey
+// outline, and a theme that paints the highlights (outlines, fills,
+// toggles) with two or three colours. Laser, the default, is the logo's:
+// yellow through orange to red.
+//
+// What the window shows in its base state is black at 50%; what slides or
+// pops over it (menus, dialogs, settings) is black at 95%.
+
+// A theme: a fixed look picked by name in Settings. The names are stored
+// in settings.json: never rename one.
+export struct ThemeLook {
+    name: string,
+    paint-a: color,
+    paint-b: color,
+    paint-c: color,
+    // The highlight where the paint can't go (text).
+    accent: color,
+    text: color,
+    text-dim: color,
+}
+
+export global Theme {
+    // Index into `looks`; set from Rust (settings.theme).
+    in-out property <int> index: 0;
+
+    out property <[ThemeLook]> looks: [
+        { name: "Laser", paint-a: #ffd23a, paint-b: #ff7a1f, paint-c: #ff3b30, accent: #ff9a4a, text: #efe6e0, text-dim: #9d8f87 },
+        { name: "Ember", paint-a: #ffb36b, paint-b: #ff6a3d, paint-c: #e0336f, accent: #ffb36b, text: #f0e2d8, text-dim: #9c8a80 },
+        { name: "Iris", paint-a: #7278fe, paint-b: #c688d6, paint-c: #a85eea, accent: #b9a8ff, text: #e6e6ea, text-dim: #8a8a94 },
+        { name: "Abyss", paint-a: #7ff5e0, paint-b: #2ec8e8, paint-c: #3a7bff, accent: #7ff5e0, text: #d8eaf0, text-dim: #7f99a5 },
+        { name: "Phosphor", paint-a: #b8ffc8, paint-b: #4dff88, paint-c: #22d36a, accent: #b8ffc8, text: #9cf0b0, text-dim: #5f9c6c },
+        { name: "Synthwave", paint-a: #ff4fd8, paint-b: #b65cff, paint-c: #29e0ff, accent: #ff4fd8, text: #ece2fa, text-dim: #9486ab },
+        { name: "Gold Leaf", paint-a: #f6e2b3, paint-b: #d4af6a, paint-c: #a77c3c, accent: #f6e2b3, text: #ece4d4, text-dim: #948a76 },
+        { name: "Aurora", paint-a: #8dffc3, paint-b: #2fd6c3, paint-c: #9a6bff, accent: #8dffc3, text: #dcefe8, text-dim: #82988f },
+        { name: "Blood Moon", paint-a: #ff9aa4, paint-b: #e0263f, paint-c: #af3254, accent: #ff9aa4, text: #eedcde, text-dim: #9b8285 },
+        { name: "Glacier", paint-a: #ffffff, paint-b: #cfe6ff, paint-c: #8fbaf0, accent: #cfe6ff, text: #e6eef7, text-dim: #8796a8 },
+        { name: "Graphite", paint-a: #ffffff, paint-b: #d0d0d0, paint-c: #8e8e8e, accent: #ffffff, text: #e8e8e8, text-dim: #8e8e8e },
+        { name: "Oxide", paint-a: #f0a46c, paint-b: #c8693c, paint-c: #4fc2a6, accent: #f0a46c, text: #eee2d8, text-dim: #978a80 },
+    ];
+    out property <[string]> names: [
+        "Laser", "Ember", "Iris", "Abyss", "Phosphor", "Synthwave", "Gold Leaf", "Aurora",
+        "Blood Moon", "Glacier", "Graphite", "Oxide",
+    ];
+    property <ThemeLook> look: root.looks[max(0, min(root.looks.length - 1, root.index))];
+
+    // ---------------------------------------------------------- the theme
+    out property <color> paint-a: root.look.paint-a;
+    out property <color> paint-b: root.look.paint-b;
+    out property <color> paint-c: root.look.paint-c;
+    // Fills of things that are on or picked, and their outlines. Text on
+    // it is `on-paint`.
+    out property <brush> paint: @linear-gradient(115deg, root.paint-a 0%, root.paint-b 55%, root.paint-c 100%);
+    out property <brush> paint-pressed: @linear-gradient(115deg, root.paint-a.darker(25%) 0%, root.paint-b.darker(25%) 55%, root.paint-c.darker(25%) 100%);
+    out property <color> on-paint: #000000;
+    out property <color> accent: root.look.accent;
+    out property <color> text: root.look.text;
+    out property <color> text-dim: root.look.text-dim;
+    out property <color> text-faint: #66605c;
+
+    // --------------------------------------------------------- the boxes
+    out property <color> bg: #17141a;
+    out property <color> surface: #00000080;
+    out property <color> popup: #0b0a0cf2;
+    out property <color> surface-2: #0000008c;
+    out property <color> surface-3: #00000080;
+    out property <color> pressed: #ffffff1f;
+    out property <color> hover: #ffffff0d;
+    out property <color> track: #ffffff14;
+    out property <color> border: #ffffff1a;
+    out property <color> border-strong: #ffffff29;
+    out property <color> border-hover: #ffffff4d;
+    out property <color> scrim: #000000b3;
+    // A picked row in a list.
+    out property <color> selected: root.paint-b.transparentize(78%);
+    out property <color> selected-hover: root.paint-b.transparentize(70%);
+
+    out property <color> ok: #4cc97a;
+    out property <color> warn: #f0c040;
+    out property <color> danger: #ff5a5f;
+
+    // Renom is dense: many fields at once, on a desk.
+    out property <length> field: 28px;
+    out property <length> row: 26px;
+    out property <length> radius: 12px;
+    out property <length> radius-small: 7px;
+    out property <length> pad: 12px;
+    out property <length> font-tiny: 12px;
+    out property <length> font-small: 13px;
+    out property <length> font: 14px;
+    out property <length> font-large: 18px;
+    out property <length> font-title: 24px;
+    out property <int> light: 300;
+    out property <int> regular: 400;
+
+    out property <duration> slide: 220ms;
+}

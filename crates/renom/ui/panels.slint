@@ -1,0 +1,484 @@
+// The renaming panels, numbered in the order they apply, as in Bulk Rename
+// Utility: RegEx (1), Name (2), Replace (3), Case (4), Remove (5),
+// Move/Copy (6), Add (7), Auto Date (8), Append Folder Name (9),
+// Numbering (10), Extension (11), Filters (12), New Location (13) and
+// Special (14). A panel that changes anything glows in the theme's paint.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { IconButton, Field, NumField, Check, Dropdown, Lbl, Tip, BigButton } from "widgets.slint";
+import { R } from "state.slint";
+
+component Card inherits Rectangle {
+    in property <string> title;
+    in property <int> number;
+    in property <bool> active;
+    in property <string> help;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.active ? Theme.paint-b.transparentize(35%) : Theme.border;
+    drop-shadow-blur: root.active ? 14px : 0;
+    drop-shadow-color: root.active ? Theme.paint-b.transparentize(82%) : transparent;
+    VerticalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 6px;
+            height: 24px;
+            Rectangle {
+                width: 22px;
+                height: 18px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 9px;
+                background: root.active ? Theme.paint : Theme.track;
+                Text {
+                    text: root.number;
+                    font-size: Theme.font-tiny;
+                    font-weight: Theme.regular;
+                    color: root.active ? Theme.on-paint : Theme.text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            title-text := Text {
+                text: root.title;
+                font-size: Theme.font;
+                font-weight: Theme.regular;
+                color: root.active ? Theme.accent : Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                ta := TouchArea {}
+                Tip { text: root.help; hover: ta.has-hover; pressed: ta.pressed; }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                size: 22px;
+                icon-size: 13px;
+                icon: Icons.reset-line;
+                weight: 2;
+                enabled: root.active;
+                tip: "Reset this panel";
+                clicked => { R.reset(root.number); }
+            }
+        }
+        @children
+    }
+}
+
+component Row inherits HorizontalLayout {
+    spacing: 6px;
+    height: Theme.field;
+}
+
+component RegexPanel inherits Card {
+    title: "RegEx";
+    number: 1;
+    active: R.active[1];
+    help: "A regular expression and its replacement. Classic: the replacement alone is kept where it matches (add (.*) to keep the rest). v2: the text around the match is kept, /g at the end replaces every match, /i ignores case, (?X) separates several. Simple: %1 to %9 match any text.";
+    Row {
+        Lbl { text: "Match"; width: 46px; }
+        Field { text <=> R.regex-pattern; mono: true; error: R.regex-error != ""; placeholder: "^(\\w+) (\\w+)"; tip: R.regex-error != "" ? R.regex-error : "The regular expression to match (Perl syntax: look-arounds and back-references work)"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Replace"; width: 46px; }
+        Field { text <=> R.regex-replace; mono: true; placeholder: "\\2 \\1"; tip: "What replaces the match: \\1 (or $1) for a group, \\U \\L … \\E for capitals or small letters, \\u \\l for the next letter"; edited => { R.changed(); } }
+    }
+    Row {
+        Check { text: "Inc. ext."; checked <=> R.regex-ext; tip: "Match the extension too"; toggled => { R.changed(); } }
+        Check { text: "Simple"; checked <=> R.regex-simple; tip: "Simple expressions: %1 … %9 stand for any text (%1-%2 → %2-%1)"; toggled => { R.changed(); } }
+        Check { text: "v2"; checked <=> R.regex-v2; tip: "Version 2: the text outside the match is kept; /g and /i at the end; several expressions separated by (?X)"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+}
+
+component NamePanel inherits Card {
+    title: "Name";
+    number: 2;
+    active: R.active[2];
+    help: "Keep the name, remove it (to build a new one from the other panels), give every file the same fixed name (with Numbering), or reverse it.";
+    Row {
+        Dropdown { items: ["Keep", "Remove", "Fixed", "Reverse"]; current: R.name-mode; width: 92px; picked(i) => { R.name-mode = i; R.changed(); } }
+        Field { text <=> R.name-fixed; enabled: R.name-mode == 2; placeholder: "fixed name"; tip: "The name every file gets (Fixed)"; edited => { R.changed(); } }
+    }
+}
+
+component ReplacePanel inherits Card {
+    title: "Replace";
+    number: 3;
+    active: R.active[3];
+    help: "Text replaced wherever it occurs. Several at once: a|b with 1|2 (\\| for a | itself). A position first picks one occurrence: \\first\\ \\last\\ \\start\\ \\end\\ \\second\\ … \\ninth\\. <clip> is the clipboard.";
+    Row {
+        Lbl { text: "Replace"; width: 46px; }
+        Field { text <=> R.rep-find; tip: "The text to find (a|b for several; \\last\\x for the last x only)"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "With"; width: 46px; }
+        Field { text <=> R.rep-with; tip: "What replaces it (1|2 for several)"; edited => { R.changed(); } }
+    }
+    Row {
+        Check { text: "Match case"; checked <=> R.rep-case; toggled => { R.changed(); } }
+        Check { text: "First"; checked <=> R.rep-first; tip: "Only the first occurrence"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+}
+
+component CasePanel inherits Card {
+    title: "Case";
+    number: 4;
+    active: R.active[4];
+    help: "Capitals and small letters. Title Enhanced leaves small words (a, of, the…) small unless first or last. Exceptions, separated by colons, are always written as given: PHP:doc. Also $word (a small word), $WORD (always capitals), <clear>, <ic> (leave words in capitals), <rnup> / <rnlo> (roman numerals).";
+    Row {
+        Dropdown { items: ["Same", "Lower", "Upper", "Title", "Title Enhanced", "Sentence", "Invert"]; current: R.case-mode; picked(i) => { R.case-mode = i; R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Except"; width: 46px; }
+        Field { text <=> R.case-except; placeholder: "PHP:USA:<rnup>"; tip: "Exceptions, separated by colons"; edited => { R.changed(); } }
+    }
+}
+
+component RemovePanel inherits Card {
+    title: "Remove";
+    number: 5;
+    active: R.active[5];
+    help: "Characters taken out of the name (not the extension). <removed> in Add (7) puts back what First, Last, From/To and Crop took.";
+    Row {
+        Lbl { text: "First n"; width: 46px; }
+        NumField { value <=> R.rm-first; minimum: 0; tip: "Remove the first n characters"; changed-value => { R.changed(); } }
+        Lbl { text: "Last n"; }
+        NumField { value <=> R.rm-last; minimum: 0; tip: "Remove the last n characters"; changed-value => { R.changed(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "From"; width: 46px; }
+        NumField { value <=> R.rm-from; minimum: 0; tip: "Remove from this character (counted from 1)…"; changed-value => { R.changed(); } }
+        Lbl { text: "To"; }
+        NumField { value <=> R.rm-to; minimum: 0; tip: "…to this one (0: to the end)"; changed-value => { R.changed(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Chars"; width: 46px; }
+        Field { text <=> R.rm-chars; tip: "Each of these characters, wherever it is"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Words"; width: 46px; }
+        Field { text <=> R.rm-words; tip: "These words (separated by spaces), where they stand as words"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Crop"; width: 46px; }
+        Dropdown { items: ["None", "Before", "After", "Special"]; current: R.rm-crop; width: 76px; tip: "Before / After: everything before or after the text goes. Special: the text goes, * in it standing for anything ([*] takes brackets and all between)"; picked(i) => { R.rm-crop = i; R.changed(); } }
+        Field { text <=> R.rm-crop-text; enabled: R.rm-crop > 0; edited => { R.changed(); } }
+    }
+    Row {
+        Check { text: "Digits"; checked <=> R.rm-digits; tip: "All digits 0–9"; toggled => { R.changed(); } }
+        Check { text: "Chars"; checked <=> R.rm-letters; tip: "All letters"; toggled => { R.changed(); } }
+        Check { text: "Sym."; checked <=> R.rm-symbols; tip: "All symbols: anything but letters, digits and spaces"; toggled => { R.changed(); } }
+        Check { text: "High"; checked <=> R.rm-high; tip: "Characters 128–255 (é, ñ, ©…)"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+    Row {
+        Check { text: "Accents"; checked <=> R.rm-accents; tip: "Accents off their letters: é → e, ß → ss"; toggled => { R.changed(); } }
+        Check { text: "Trim"; checked <=> R.rm-trim; tip: "Spaces at either end"; toggled => { R.changed(); } }
+        Check { text: "D/S"; checked <=> R.rm-ds; tip: "Double spaces made single"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Lead dots"; width: 64px; }
+        Dropdown { items: ["None", ".", "..", "All"]; current: R.rm-dots; width: 70px; tip: "Dots at the start of the name (hidden files on Linux)"; picked(i) => { R.rm-dots = i; R.changed(); } }
+        Rectangle {}
+    }
+}
+
+component MoveCopyPanel inherits Card {
+    title: "Move/Copy";
+    number: 6;
+    active: R.active[6];
+    help: "Some characters at one end of the name copied or moved to the start, the end or a position, with a separator.";
+    Row {
+        Dropdown { items: ["None", "Copy first n", "Copy last n", "Move first n", "Move last n"]; current: R.mc-source; picked(i) => { R.mc-source = i; if R.mc-target == 0 && i > 0 { R.mc-target = 2; } R.changed(); } }
+        NumField { value <=> R.mc-count; minimum: 0; tip: "How many characters"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Dropdown { items: ["None", "To start", "To end", "To position"]; current: R.mc-target; picked(i) => { R.mc-target = i; R.changed(); } }
+        NumField { value <=> R.mc-pos; enabled: R.mc-target == 3; tip: "After this many characters (negative: from the end)"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Sep."; width: 46px; }
+        Field { text <=> R.mc-sep; tip: "Between the part and the rest"; edited => { R.changed(); } }
+    }
+}
+
+component AddPanel inherits Card {
+    title: "Add";
+    number: 7;
+    active: R.active[7];
+    help: "Text added before, into or after the name. Tags: %ma %mo (camera make, model), %a %e %f %xb %c (aperture, exposure, focal length, bias, comments), %r %l %t %k (MP3 artist, album, title, track), %z (size), <removed>, <clip>, <(hash:md5)>, <(exif:Model)>, <($exif:DateTimeOriginal)> (as Auto Date writes dates), <(exif:Make) - > (the text left out when the tag is empty).";
+    Row {
+        Lbl { text: "Prefix"; width: 46px; }
+        Field { text <=> R.add-prefix; tip: "Before the name (tags allowed: %ma, <(exif:Model)>…)"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Insert"; width: 46px; }
+        Field { text <=> R.add-insert; tip: "Put into the name, at the position beside"; edited => { R.changed(); } }
+        Lbl { text: "at"; }
+        NumField { value <=> R.add-at; tip: "After this many characters (negative: counted from the end)"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Suffix"; width: 46px; }
+        Field { text <=> R.add-suffix; tip: "After the name, before the extension"; edited => { R.changed(); } }
+    }
+    Row {
+        Check { text: "Word space"; checked <=> R.add-word-space; tip: "A space before each capital letter (but the first), unless there's one already: MyHoliday → My Holiday"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+}
+
+component AutoDatePanel inherits Card {
+    title: "Auto Date";
+    number: 8;
+    active: R.active[8];
+    help: "The file's date added to its name. Sep. goes between date and name, Seg. between the date's parts. Taken dates come from a photo's EXIF data (none for other files). Custom uses strftime codes: %Y %y %m %B %b %d %j %A %a %H %I %p %M %S %z %%.";
+    Row {
+        Lbl { text: "Mode"; width: 34px; }
+        Dropdown { items: ["None", "Prefix", "Suffix", "Both", "Insert"]; current: R.date-mode; picked(i) => { R.date-mode = i; R.changed(); } }
+        NumField { value <=> R.date-at; enabled: R.date-mode == 4; tip: "Insert after this many characters"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Type"; width: 34px; }
+        Dropdown { items: ["Created", "Created (new)", "Modified", "Modified (new)", "Accessed", "Current", "Taken (original)", "Taken (digitized)", "Taken (modified)", "Taken (recent)"]; current: R.date-source; list-width: 170px; tip: "Which date. (New): the one Special (14) sets."; picked(i) => { R.date-source = i; R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Fmt."; width: 34px; }
+        Dropdown { items: ["DMY", "DMYHM", "DMYHMS", "MDY", "MDYHM", "MDYHMS", "YMD", "YMDHM", "YMDHMS", "Custom"]; current: R.date-format; width: 84px; picked(i) => { R.date-format = i; R.changed(); } }
+        Lbl { text: "Sep."; }
+        Field { text <=> R.date-sep; tip: "Between the date and the name"; edited => { R.changed(); } }
+        Lbl { text: "Seg."; }
+        Field { text <=> R.date-seg; tip: "Between the date's parts"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Custom"; width: 46px; }
+        Field { text <=> R.date-custom; enabled: R.date-format == 9; mono: true; tip: "%Y-%m-%d %H.%M, %a %d %B %Y…"; edited => { R.changed(); } }
+    }
+    Row {
+        Check { text: "Cent."; checked <=> R.date-century; tip: "Four-digit years (2024, not 24)"; toggled => { R.changed(); } }
+        Rectangle {}
+        Lbl { text: "Off."; }
+        NumField { value <=> R.date-offset; tip: "Hours added to the date (negative to take away): a camera set to another time zone"; changed-value => { R.changed(); } }
+    }
+}
+
+component FolderPanel inherits Card {
+    title: "Append Folder Name";
+    number: 9;
+    active: R.active[9];
+    help: "The name of the folder the file is in, and of those above it (Levels); a negative level adds that one folder alone.";
+    Row {
+        Lbl { text: "Name"; width: 38px; }
+        Dropdown { items: ["None", "Prefix", "Suffix", "Both"]; current: R.folder-mode; picked(i) => { R.folder-mode = i; R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Sep."; width: 38px; }
+        Field { text <=> R.folder-sep; tip: "Between the folder names and the name"; edited => { R.changed(); } }
+        Lbl { text: "Levels"; }
+        NumField { value <=> R.folder-levels; minimum: -99; maximum: 99; tip: "How many folders up (−2: the one above the file's folder, alone)"; changed-value => { R.changed(); } }
+    }
+}
+
+component NumberingPanel inherits Card {
+    title: "Numbering";
+    number: 10;
+    active: R.active[10];
+    help: "A number for each file selected, in the order listed (sort the list to choose it). A : in Sep. is replaced by the number (ABC:DEF: → ABC1DEF1). Break starts again when that character of the new name changes; Folder in each folder.";
+    Row {
+        Lbl { text: "Mode"; width: 38px; }
+        Dropdown { items: ["None", "Prefix", "Suffix", "Both", "Insert"]; current: R.num-mode; picked(i) => { R.num-mode = i; R.changed(); } }
+        Lbl { text: "at"; }
+        NumField { value <=> R.num-at; enabled: R.num-mode == 4; tip: "Insert after this many characters (negative: from the end)"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Start"; width: 38px; }
+        NumField { value <=> R.num-start; tip: "The first number"; changed-value => { R.changed(); } }
+        Lbl { text: "Incr."; }
+        NumField { value <=> R.num-incr; tip: "Added for each file"; changed-value => { R.changed(); } }
+        Lbl { text: "Pad"; }
+        NumField { value <=> R.num-pad; minimum: 0; maximum: 30; tip: "At least this many digits (zeros, or A, in front)"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Sep."; width: 38px; }
+        Field { text <=> R.num-sep; tip: "Between the number and the name (a : here is replaced by the number)"; edited => { R.changed(); } }
+        Lbl { text: "Break"; }
+        NumField { value <=> R.num-break; minimum: 0; tip: "Start again when this character of the new name changes (0: never)"; changed-value => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Type"; width: 38px; }
+        Dropdown { items: ["Base", "Letters", "Roman"]; current: R.num-style; width: 78px; tip: "Digits in the base beside (10 is decimal, 16 hexadecimal…), letters (A, B … Z, AA), or roman numerals"; picked(i) => { R.num-style = i; R.changed(); } }
+        NumField { value <=> R.num-base; minimum: 2; maximum: 36; enabled: R.num-style == 0; tip: "The base: 2 to 36"; changed-value => { R.changed(); } }
+        Dropdown { items: ["Case", "Upper", "Lower"]; current: R.num-case; width: 70px; tip: "Capitals or small letters for letters, roman numerals and digits above 9"; picked(i) => { R.num-case = i; R.changed(); } }
+    }
+    Row {
+        Check { text: "Folder"; checked <=> R.num-folder; tip: "Start again in each folder"; toggled => { R.changed(); } }
+        Rectangle {}
+    }
+}
+
+component ExtensionPanel inherits Card {
+    title: "Extension";
+    number: 11;
+    active: R.active[11];
+    help: "The extension: its case changed, replaced (Fixed), another added (Extra: my.holiday → my.holiday.gif) or removed.";
+    Row {
+        Dropdown { items: ["Same", "Lower", "Upper", "Title", "Fixed", "Extra", "Remove"]; current: R.ext-mode; width: 84px; picked(i) => { R.ext-mode = i; R.changed(); } }
+        Field { text <=> R.ext-text; enabled: R.ext-mode == 4 || R.ext-mode == 5; placeholder: "jpg"; edited => { R.changed(); } }
+    }
+}
+
+component FiltersPanel inherits Card {
+    title: "Filters";
+    number: 12;
+    active: R.active[12];
+    help: "Which entries of the folder are listed (you still select the ones to rename). The mask takes wildcards separated by spaces (*.jpg *.png; !*.tmp leaves those out; \"…\" round one with spaces), or a regular expression. The condition is JavaScript: object('size') > 10000.";
+    Row {
+        Lbl { text: "Mask"; width: 38px; }
+        Field { text <=> R.f-mask; error: R.mask-error != ""; placeholder: "*.jpg *.png"; tip: R.mask-error != "" ? R.mask-error : "Press Enter (or leave the field) to list again"; accepted => { R.relist(); } focus-lost => { R.relist(); } }
+    }
+    Row {
+        Check { text: "RegEx"; checked <=> R.f-regex; tip: "The mask is a regular expression"; toggled => { R.relist(); } }
+        Check { text: "Match case"; checked <=> R.f-case; toggled => { R.relist(); } }
+        Rectangle {}
+    }
+    Row {
+        Check { text: "Files"; checked <=> R.f-files; toggled => { R.relist(); } }
+        Check { text: "Folders"; checked <=> R.f-folders; toggled => { R.relist(); } }
+        Check { text: "Hidden"; checked <=> R.f-hidden; tip: "Names starting with a dot"; toggled => { R.relist(); } }
+        Rectangle {}
+    }
+    Row {
+        Check { text: "Subfolders"; checked <=> R.f-sub; tip: "The folders below too (careful with big folders)"; toggled => { R.relist(); } }
+        Lbl { text: "Lvl"; }
+        NumField { value <=> R.f-levels; minimum: 0; enabled: R.f-sub; tip: "How many levels down (0: all)"; changed-value => { R.relist(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Name"; width: 38px; }
+        NumField { value <=> R.f-name-min; minimum: 0; tip: "Names at least this long"; changed-value => { R.relist(); } }
+        NumField { value <=> R.f-name-max; minimum: 0; tip: "Names at most this long (0: no limit)"; changed-value => { R.relist(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Path"; width: 38px; }
+        NumField { value <=> R.f-path-min; minimum: 0; tip: "Paths at least this long"; changed-value => { R.relist(); } }
+        NumField { value <=> R.f-path-max; minimum: 0; tip: "Paths at most this long (0: no limit)"; changed-value => { R.relist(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Cond."; width: 38px; }
+        Field { text <=> R.f-condition; mono: true; error: R.condition-error != ""; placeholder: "object('size') > 0"; tip: R.condition-error != "" ? R.condition-error : "A JavaScript condition: only entries it's true for are listed (Enter to apply)"; accepted => { R.relist(); } focus-lost => { R.relist(); } }
+        IconButton { y: (parent.height - self.height) / 2; size: 26px; icon-size: 14px; icon: Icons.script-line; tip: "Edit the condition in a larger box"; clicked => { R.edit("condition"); } }
+    }
+}
+
+component LocationPanel inherits Card {
+    title: "New Location";
+    number: 13;
+    active: R.active[13];
+    help: "Copy or move the files to another folder under their new names (the folder is made if needed).";
+    Row {
+        Dropdown { items: ["None", "Copy", "Move"]; current: R.loc-mode; width: 76px; tip: "Copy leaves the originals as they are"; picked(i) => { R.loc-mode = i; R.changed(); } }
+        Field { text <=> R.loc-path; enabled: R.loc-mode > 0; placeholder: "~/Sorted"; edited => { R.changed(); } }
+        IconButton { y: (parent.height - self.height) / 2; size: 26px; icon-size: 14px; icon: Icons.folder-line; tip: "Choose the folder"; clicked => { R.browse-location(); } }
+    }
+}
+
+component SpecialPanel inherits Card {
+    title: "Special";
+    number: 14;
+    active: R.active[14];
+    help: "Attributes and timestamps changed as the files are renamed, characters translated in the new names, and JavaScript run on each name last of all.";
+    Row {
+        Lbl { text: "Read-only"; width: 62px; }
+        Dropdown { items: ["Keep", "Set", "Clear"]; current: R.sp-ro; tip: "Set: nobody may write it. Clear: its owner may."; picked(i) => { R.sp-ro = i; R.changed(); } }
+        Lbl { text: "Exec."; }
+        Dropdown { items: ["Keep", "Set", "Clear"]; current: R.sp-exec; tip: "Set: executable by whoever may read it. Clear: by nobody."; picked(i) => { R.sp-exec = i; R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Hidden"; width: 62px; }
+        Dropdown { items: ["Keep", "Set", "Clear"]; current: R.sp-hidden; tip: "Hidden on Linux is a dot in front of the name"; picked(i) => { R.sp-hidden = i; R.changed(); } }
+        Rectangle {}
+    }
+    Row {
+        Lbl { text: "Modified"; width: 62px; }
+        Dropdown { items: ["Keep", "Current", "Fixed", "Created", "Taken"]; current: R.sp-mod-mode; width: 80px; tip: "The new modification time"; picked(i) => { R.sp-mod-mode = i; R.changed(); } }
+        Field { text <=> R.sp-mod-value; enabled: R.sp-mod-mode == 2; placeholder: "2024-05-01 12:00:00"; edited => { R.changed(); } }
+        Field { text <=> R.sp-mod-delta; width: 58px; placeholder: "± days"; tip: "Added to it: days, or \"days HH:MM:SS\" (negative to go back)"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Accessed"; width: 62px; }
+        Dropdown { items: ["Keep", "Current", "Fixed", "Created", "Taken"]; current: R.sp-acc-mode; width: 80px; tip: "The new access time"; picked(i) => { R.sp-acc-mode = i; R.changed(); } }
+        Field { text <=> R.sp-acc-value; enabled: R.sp-acc-mode == 2; placeholder: "2024-05-01 12:00:00"; edited => { R.changed(); } }
+        Field { text <=> R.sp-acc-delta; width: 58px; placeholder: "± days"; tip: "Added to it: days, or \"days HH:MM:SS\""; edited => { R.changed(); } }
+    }
+    Row {
+        BigButton { button-height: Theme.field; text: R.sp-translations == "" ? "Translations…" : "Translations ✓"; tip: "Character translations: FROM=TO per line (ß=s,s; 41=066)"; clicked => { R.edit("translations"); } }
+        BigButton { button-height: Theme.field; text: R.sp-js == "" ? "JavaScript…" : "JavaScript ✓"; tip: R.js-error != "" ? R.js-error : "JavaScript run for each name last of all (newName, newExt, newLocation)"; clicked => { R.edit("js"); } }
+        Rectangle {}
+    }
+}
+
+// All the panels, in columns, scrolling when the window is too small.
+export component Panels inherits Rectangle {
+    sv := ScrollView {
+        viewport-width: max(self.visible-width, 1440px);
+        viewport-height: grid.preferred-height;
+        grid := HorizontalLayout {
+            width: sv.viewport-width;
+            spacing: 10px;
+            padding-bottom: 4px;
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                RegexPanel { }
+                NamePanel { }
+                ExtensionPanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                ReplacePanel { }
+                CasePanel { }
+                FolderPanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                RemovePanel { }
+                MoveCopyPanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                AddPanel { }
+                AutoDatePanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1;
+                NumberingPanel { }
+                LocationPanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                horizontal-stretch: 1.45;
+                FiltersPanel { }
+                SpecialPanel { }
+            }
+        }
+    }
+}

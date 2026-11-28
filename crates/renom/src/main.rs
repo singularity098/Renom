@@ -1,0 +1,74 @@
+//! Renom: a window to rename many files at once, or (with options) the same
+//! from the command line.
+
+mod app;
+mod cli;
+mod desktop;
+mod icons;
+mod settings;
+mod sync;
+
+slint::include_modules!();
+
+use clap::Parser;
+
+fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    let args = match cli::Args::try_parse() {
+        Ok(a) => a,
+        Err(e) => {
+            // Help and the version go to stdout with status 0; mistakes to
+            // stderr with status 2.
+            let _ = e.print();
+            std::process::exit(if e.use_stderr() { 2 } else { 0 });
+        }
+    };
+    let code = if args.wants_cli() {
+        match cli::run(&args) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("renom: {e:#}");
+                2
+            }
+        }
+    } else {
+        match window(&args) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("renom: {e:#}");
+                eprintln!("(no display? Run `renom --help` for the command line.)");
+                1
+            }
+        }
+    };
+    std::process::exit(code);
+}
+
+/// Opens the window and runs until it is closed.
+fn window(args: &cli::Args) -> anyhow::Result<()> {
+    let settings = settings::Settings::load();
+    // Options given with --gui (or a preset) set the panels.
+    let given = args.gui && format!("{:?}", cli::Args { paths: args.paths.clone(), gui: true, ..Default::default() }) != format!("{args:?}");
+    let rules = if given || args.preset.is_some() { Some(args.rules()?) } else { None };
+    // A preset file given as a path opens as a preset.
+    let mut paths = Vec::new();
+    let mut preset = args.preset.clone();
+    for p in &args.paths {
+        if p.is_file() && p.extension().is_some_and(|e| e == "json") && renom_core::preset::load(p).is_ok() {
+            preset = Some(p.clone());
+        } else {
+            paths.push(p.clone());
+        }
+    }
+    let rules = match (&rules, &preset) {
+        (None, Some(p)) => Some(renom_core::preset::load(p)?.rules),
+        _ => rules,
+    };
+    desktop::select_backend(false, settings.window, settings.maximized);
+    let ui = MainWindow::new()?;
+    icons::install(&ui);
+    let app = app::App::start(&ui, settings, app::Start { paths, rules, preset })?;
+    ui.run()?;
+    app.borrow_mut().shutdown_public();
+    Ok(())
+}

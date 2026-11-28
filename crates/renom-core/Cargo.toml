@@ -1,0 +1,32 @@
+[package]
+name = "renom-core"
+description = "Renom's engine: the renaming rules, the file listing and filters, and renaming with undo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+fancy-regex = "0.14"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+kamadak-exif = "0.6"
+filetime = "0.2"
+unicode-normalization = "0.1"
+crc32fast = "1"
+md5 = { package = "md-5", version = "0.10" }
+sha1 = "0.10"
+sha2 = "0.10"
+boa_engine = { version = "0.20", optional = true }
+
+[features]
+default = ["js"]
+# JavaScript renaming and filter conditions (Special (14), Filters (12)).
+js = ["dep:boa_engine"]
+
+[dev-dependencies]
+tempfile.workspace = true

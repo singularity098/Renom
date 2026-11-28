@@ -1,0 +1,71 @@
+// The folder tree down the left: the places at the top (home, its usual
+// folders, the file system), each folder opening (the arrow) to show the
+// folders in it. Click one to list it.
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Tip } from "widgets.slint";
+import { Tree } from "state.slint";
+
+export component FolderTree inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    ListView {
+        for row[i] in Tree.rows: Rectangle {
+            height: 26px;
+            background: row.current ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+            if row.current: Rectangle {
+                x: 0;
+                y: 5px;
+                width: 3px;
+                height: parent.height - 10px;
+                border-radius: 1.5px;
+                background: Theme.paint;
+            }
+            touch := TouchArea {
+                clicked => { Tree.open(i); }
+                double-clicked => { Tree.toggle(i); }
+            }
+            HorizontalLayout {
+                padding-left: 6px + row.depth * 14px;
+                padding-right: 6px;
+                spacing: 4px;
+                Rectangle {
+                    width: 16px;
+                    if row.has-children: Icon {
+                        width: 12px;
+                        height: 12px;
+                        line: row.expanded ? Icons.chevron-down : Icons.chevron-right;
+                        weight: 2.4;
+                        tint: arrow.has-hover ? Theme.text : Theme.text-faint;
+                    }
+                    arrow := TouchArea {
+                        enabled: row.has-children;
+                        clicked => { Tree.toggle(i); }
+                    }
+                }
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    line: row.root && row.path == "/" ? "M 4 7 C 4 4.5 20 4.5 20 7 L 20 17 C 20 19.5 4 19.5 4 17 Z M 4 7 C 4 9.5 20 9.5 20 7 M 4 12 C 4 14.5 20 14.5 20 12" : row.root && row.depth == 0 && row.name == "Home" ? Icons.home-line : row.expanded ? Icons.folder-open-line : Icons.folder-line;
+                    weight: 1.6;
+                    tint: row.current ? Theme.paint-a : row.root ? Theme.paint-b : Theme.paint-a.transparentize(25%);
+                }
+                Text {
+                    text: row.name;
+                    font-size: Theme.font-small;
+                    font-weight: row.current || row.root ? Theme.regular : Theme.light;
+                    color: row.current ? Theme.text : Theme.text.transparentize(10%);
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            Tip { text: row.root ? row.path : ""; hover: touch.has-hover; pressed: touch.pressed; }
+        }
+    }
+}

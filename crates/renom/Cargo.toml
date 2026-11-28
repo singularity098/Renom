@@ -1,0 +1,49 @@
+[package]
+name = "renom"
+description = "A bulk file renamer for Linux: regular expressions, replace, remove, case, numbering, dates and more, in a window or on the command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "renom"
+path = "src/main.rs"
+
+[features]
+default = ["skia", "js"]
+# JavaScript renaming and filter conditions.
+js = ["renom-core/js"]
+# Skia antialiases text and curves better than femtovg (as in Tabby). Build
+# with `--no-default-features` to use femtovg only, e.g. where Skia's
+# prebuilt binaries cannot be downloaded.
+skia = ["slint/renderer-skia-opengl"]
+
+[dependencies]
+renom-core.workspace = true
+# The system's file pickers (XDG portal on Linux).
+rfd = "0.15"
+# The clipboard, for <clip> (X11 and Wayland, no libraries needed).
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+anyhow.workspace = true
+log.workspace = true
+env_logger.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive", "wrap_help"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+slint = { version = "~1.14", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "accessibility",
+    "unstable-winit-030",
+] }
+
+[build-dependencies]
+slint-build = "~1.14"
+
+[dev-dependencies]
+tempfile.workspace = true
