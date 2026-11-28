@@ -25,6 +25,9 @@ codegen-units = 4
 strip = true
 
 [profile.dev]
+# Debug info for Slint's generated code takes more memory than many
+# machines have.
+debug = "line-tables-only"
 # Unoptimised, Slint's generated code for the panels needs more stack than
 # the main thread has.
 opt-level = 1
