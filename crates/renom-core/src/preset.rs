@@ -1,4 +1,4 @@
-//! Presets (Bulk Rename Utility's favourites): the rules saved to a JSON
+//! Presets (saved sets of rules): the rules saved to a JSON
 //! file, with the folder they were used in.
 
 use serde::{Deserialize, Serialize};

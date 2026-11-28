@@ -2,7 +2,7 @@
 //! run by Boa, a JavaScript engine written in Rust (so nothing more to
 //! install).
 //!
-//! The script sees, as Bulk Rename Utility's does: `name`, `ext` (after the
+//! The script sees: `name`, `ext` (after the
 //! other panels), `origName`, `origExt`, `location`, `subDir`, `counter`;
 //! it may set `newName`, `newExt` and `newLocation`. Functions:
 //! `object("folder" | "autonumber" | "autodate" | "isdir" | "size" |
@@ -144,7 +144,7 @@ fn exif(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
     let key = arg(args, 0, ctx);
     if key == "%d" || key == "taken" {
         let t = with_current(|c| c.file.taken()).flatten();
-        // No date: the epoch, so getTime() is 0 as in Bulk Rename Utility.
+        // No date: the epoch, so getTime() is 0.
         return match t {
             Some(_) => date(t, ctx),
             None => ctx.eval(Source::from_bytes("new Date(0)")),
