@@ -32,10 +32,18 @@ fn main() {
             }
         }
     } else {
-        match window(&args) {
+        // The window on a thread with a big stack: Slint builds all the
+        // panels in one function, which needs more than the main thread's.
+        let run = std::thread::Builder::new()
+            .name("window".into())
+            .stack_size(256 << 20)
+            .spawn(move || window(&args).map_err(|e| format!("{e:#}")))
+            .map_err(|e| e.to_string())
+            .and_then(|h| h.join().unwrap_or_else(|_| Err("the window stopped".into())));
+        match run {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("renom: {e:#}");
+                eprintln!("renom: {e}");
                 eprintln!("(no display? Run `renom --help` for the command line.)");
                 1
             }

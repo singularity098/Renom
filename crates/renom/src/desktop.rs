@@ -29,19 +29,23 @@ pub fn select_backend(
         .with_winit_window_attributes_hook(window_attributes);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
+        use slint::winit_030::winit::platform::wayland::EventLoopBuilderExtWayland;
+        use slint::winit_030::winit::platform::x11::EventLoopBuilderExtX11;
         let on_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
         let has_x11 = std::env::var_os("DISPLAY").is_some();
+        let mut b = slint::winit_030::winit::event_loop::EventLoop::<
+            slint::winit_030::SlintEvent,
+        >::with_user_event();
+        // The window runs on a thread of its own (see main.rs).
+        EventLoopBuilderExtX11::with_any_thread(&mut b, true);
+        EventLoopBuilderExtWayland::with_any_thread(&mut b, true);
         if on_wayland && has_x11 && !native_wayland {
-            use slint::winit_030::winit::platform::x11::EventLoopBuilderExtX11;
-            let mut b = slint::winit_030::winit::event_loop::EventLoop::<
-                slint::winit_030::SlintEvent,
-            >::with_user_event();
             b.with_x11();
-            selector = selector.with_winit_event_loop_builder(b);
-            log::info!("using XWayland (file drops and the window icon work there)");
+            log::info!("using XWayland (the window icon works there)");
         } else if on_wayland {
             install_desktop_entry();
         }
+        selector = selector.with_winit_event_loop_builder(b);
     }
     if let Err(e) = selector.select() {
         log::warn!("could not set up the window system as asked: {e}");
