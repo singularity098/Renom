@@ -204,6 +204,9 @@ export global Files {
 export global Tree {
     in property <[TreeRow]> rows;
     in-out property <length> width: 260px;
+    // The row scrolled into view (the current folder) each time the serial changes.
+    in property <int> reveal-row: -1;
+    in property <int> reveal-serial;
     callback toggle(int);
     callback open(int);
     callback set-width(length);

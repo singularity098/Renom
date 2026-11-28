@@ -1294,6 +1294,18 @@ impl App {
                     }
                 }
             }
+            self.show_tree();
+            // Scrolled to once the rows are laid out.
+            let weak = self.ui.clone();
+            let row = at as i32;
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    let t = ui.global::<Tree>();
+                    t.set_reveal_row(row);
+                    t.set_reveal_serial(t.get_reveal_serial().wrapping_add(1));
+                }
+            });
+            return;
         }
         self.show_tree();
     }

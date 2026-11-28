@@ -13,9 +13,21 @@ export component FolderTree inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
-    ListView {
+    property <length> row-h: 26px;
+
+    // Brings the current folder into view (centred) when it's out of sight.
+    property <int> reveal-serial: Tree.reveal-serial;
+    changed reveal-serial => {
+        if Tree.reveal-row >= 0 {
+            if Tree.reveal-row * root.row-h < -list.viewport-y || (Tree.reveal-row + 1) * root.row-h > -list.viewport-y + list.visible-height {
+                list.viewport-y = -max(0px, min(list.viewport-height - list.visible-height, Tree.reveal-row * root.row-h + root.row-h / 2 - list.visible-height / 2));
+            }
+        }
+    }
+
+    list := ListView {
         for row[i] in Tree.rows: Rectangle {
-            height: 26px;
+            height: root.row-h;
             background: row.current ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
             if row.current: Rectangle {
                 x: 0;

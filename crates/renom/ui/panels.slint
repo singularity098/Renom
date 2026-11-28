@@ -253,14 +253,13 @@ component AutoDatePanel inherits Card {
     Row {
         Lbl { text: "Fmt."; width: 34px; }
         Dropdown { items: ["DMY", "DMYHM", "DMYHMS", "MDY", "MDYHM", "MDYHMS", "YMD", "YMDHM", "YMDHMS", "Custom"]; current: R.date-format; default-index: 6; width: 84px; picked(i) => { R.date-format = i; R.changed(); } }
-        Lbl { text: "Sep."; }
+        Field { text <=> R.date-custom; enabled: R.date-format == 9; mono: true; placeholder: "%Y-%m-%d"; tip: "Custom: %Y-%m-%d %H.%M, %a %d %B %Y…"; edited => { R.changed(); } }
+    }
+    Row {
+        Lbl { text: "Sep."; width: 34px; }
         Field { text <=> R.date-sep; tip: "Between the date and the name"; edited => { R.changed(); } }
         Lbl { text: "Seg."; }
         Field { text <=> R.date-seg; tip: "Between the date's parts"; edited => { R.changed(); } }
-    }
-    Row {
-        Lbl { text: "Custom"; width: 46px; }
-        Field { text <=> R.date-custom; enabled: R.date-format == 9; mono: true; tip: "%Y-%m-%d %H.%M, %a %d %B %Y…"; edited => { R.changed(); } }
     }
     Row {
         Check { text: "Cent."; checked <=> R.date-century; tip: "Four-digit years (2024, not 24)"; toggled => { R.changed(); } }
@@ -303,14 +302,13 @@ component NumberingPanel inherits Card {
         NumField { value <=> R.num-start; tip: "The first number"; changed-value => { R.changed(); } }
         Lbl { text: "Incr."; }
         NumField { value <=> R.num-incr; tip: "Added for each file"; changed-value => { R.changed(); } }
-        Lbl { text: "Pad"; }
-        NumField { value <=> R.num-pad; minimum: 0; maximum: 30; tip: "At least this many digits (zeros, or A, in front)"; changed-value => { R.changed(); } }
+        Rectangle {}
     }
     Row {
         Lbl { text: "Sep."; width: 38px; }
         Field { text <=> R.num-sep; tip: "Between the number and the name (a : here is replaced by the number)"; edited => { R.changed(); } }
-        Lbl { text: "Break"; }
-        NumField { value <=> R.num-break; minimum: 0; tip: "Start again when this character of the new name changes (0: never)"; changed-value => { R.changed(); } }
+        Lbl { text: "Pad"; }
+        NumField { value <=> R.num-pad; minimum: 0; maximum: 30; tip: "At least this many digits (zeros, or A, in front)"; changed-value => { R.changed(); } }
     }
     Row {
         Lbl { text: "Type"; width: 38px; }
@@ -321,6 +319,8 @@ component NumberingPanel inherits Card {
     Row {
         Check { text: "Folder"; checked <=> R.num-folder; tip: "Start again in each folder"; toggled => { R.changed(); } }
         Rectangle {}
+        Lbl { text: "Break"; }
+        NumField { value <=> R.num-break; minimum: 0; tip: "Start again when this character of the new name changes (0: never)"; changed-value => { R.changed(); } }
     }
 }
 
