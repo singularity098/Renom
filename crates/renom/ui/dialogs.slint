@@ -292,11 +292,6 @@ export component SettingsPanel inherits Rectangle {
                         Toggle { y: (parent.height - self.height) / 2; checked: App.auto-select; toggled(v) => { App.set-setting("auto-select", v); } }
                     }
                     SettingRow {
-                        label: "Keep the rules";
-                        detail: "The panels as they were when Renom closed, next time it opens";
-                        Toggle { y: (parent.height - self.height) / 2; checked: App.remember-rules; toggled(v) => { App.set-setting("remember-rules", v); } }
-                    }
-                    SettingRow {
                         label: "Log renaming to a file";
                         detail: App.log-path == "" ? "Off" : App.log-path;
                         BigButton { y: (parent.height - self.height) / 2; text: App.log-path == "" ? "Choose…" : "Stop"; clicked => { if App.log-path == "" { App.choose-log(); } else { App.action("log-off"); } } }
@@ -314,7 +309,7 @@ export component SettingsPanel inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Renom " + App.version + ". Settings are kept in ~/.config/renom/settings.json.";
+                    text: "Renom " + App.version + ". Settings last until Renom is closed; each launch starts afresh.";
                     color: Theme.text-faint;
                     font-size: Theme.font-small;
                     wrap: word-wrap;

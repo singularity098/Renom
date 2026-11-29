@@ -22,8 +22,9 @@ component Card inherits Rectangle {
         drop-shadow-color: root.active ? Theme.paint-b.transparentize(82%) : transparent;
         VerticalLayout {
             padding: 10px;
-            padding-top: 6px;
-            spacing: 5px;
+            padding-top: 5px;
+            padding-bottom: 8px;
+            spacing: 4px;
             HorizontalLayout {
                 spacing: 6px;
                 height: 24px;
@@ -132,11 +133,8 @@ component CasePanel inherits Card {
     active: R.active[4];
     help: "Capitals and small letters. Title Enhanced leaves small words (a, of, the…) small unless first or last. Exceptions, separated by colons, are always written as given: PHP:doc. Also $word (a small word), $WORD (always capitals), <clear>, <ic> (leave words in capitals), <rnup> / <rnlo> (roman numerals).";
     Row {
-        Dropdown { items: ["Same", "Lower", "Upper", "Title", "Title Enhanced", "Sentence", "Invert"]; current: R.case-mode; picked(i) => { R.case-mode = i; R.changed(); } }
-    }
-    Row {
-        Lbl { text: "Except"; width: 46px; }
-        Field { text <=> R.case-except; placeholder: "PHP:USA:<rnup>"; tip: "Exceptions, separated by colons"; edited => { R.changed(); } }
+        Dropdown { items: ["Same", "Lower", "Upper", "Title", "Title Enhanced", "Sentence", "Invert"]; current: R.case-mode; width: 92px; list-width: 160px; picked(i) => { R.case-mode = i; R.changed(); } }
+        Field { text <=> R.case-except; placeholder: "Except…"; tip: "Exceptions, separated by colons (PHP:USA:<rnup>)"; edited => { R.changed(); } }
     }
 }
 
@@ -154,9 +152,9 @@ component RemovePanel inherits Card {
     }
     Row {
         Lbl { text: "From"; width: 46px; }
-        NumField { value <=> R.rm-from; minimum: 0; tip: "Remove from this character (counted from 1)…"; changed-value => { R.changed(); } }
+        NumField { value <=> R.rm-from; minimum: 0; tip: "Remove from this character (counted from 1)…"; changed-value => { R.changed(); } committed(v, old) => { if R.rm-to != 0 && R.rm-to < v { R.rm-to = v; R.changed(); } } }
         Lbl { text: "To"; }
-        NumField { value <=> R.rm-to; minimum: 0; tip: "…to this one (0: to the end)"; changed-value => { R.changed(); } }
+        NumField { value <=> R.rm-to; minimum: 0; tip: "…to this one (0: to the end)"; changed-value => { R.changed(); } committed(v, old) => { if v != 0 && R.rm-from > v { if old == 0 { R.rm-to = R.rm-from; } else { R.rm-from = v; } R.changed(); } } }
         Rectangle {}
     }
     Row {
@@ -363,14 +361,14 @@ component FiltersPanel inherits Card {
     }
     Row {
         Lbl { text: "Name"; width: 38px; }
-        NumField { value <=> R.f-name-min; minimum: 0; tip: "Names at least this long"; changed-value => { R.relist(); } }
-        NumField { value <=> R.f-name-max; minimum: 0; tip: "Names at most this long (0: no limit)"; changed-value => { R.relist(); } }
+        NumField { value <=> R.f-name-min; minimum: 0; tip: "Names at least this long"; changed-value => { R.relist(); } committed(v, old) => { if R.f-name-max != 0 && R.f-name-max < v { R.f-name-max = v; R.relist(); } } }
+        NumField { value <=> R.f-name-max; minimum: 0; tip: "Names at most this long (0: no limit)"; changed-value => { R.relist(); } committed(v, old) => { if v != 0 && R.f-name-min > v { if old == 0 { R.f-name-max = R.f-name-min; } else { R.f-name-min = v; } R.relist(); } } }
         Rectangle {}
     }
     Row {
         Lbl { text: "Path"; width: 38px; }
-        NumField { value <=> R.f-path-min; minimum: 0; tip: "Paths at least this long"; changed-value => { R.relist(); } }
-        NumField { value <=> R.f-path-max; minimum: 0; tip: "Paths at most this long (0: no limit)"; changed-value => { R.relist(); } }
+        NumField { value <=> R.f-path-min; minimum: 0; tip: "Paths at least this long"; changed-value => { R.relist(); } committed(v, old) => { if R.f-path-max != 0 && R.f-path-max < v { R.f-path-max = v; R.relist(); } } }
+        NumField { value <=> R.f-path-max; minimum: 0; tip: "Paths at most this long (0: no limit)"; changed-value => { R.relist(); } committed(v, old) => { if v != 0 && R.f-path-min > v { if old == 0 { R.f-path-max = R.f-path-min; } else { R.f-path-min = v; } R.relist(); } } }
         Rectangle {}
     }
     Row {
@@ -427,7 +425,8 @@ component SpecialPanel inherits Card {
     }
 }
 
-// All the panels, in columns, scrolling when the window is too small.
+// All the panels, in columns, in their numbered order (down each column,
+// then the next one to the right), scrolling when the window is too small.
 export component Panels inherits Rectangle {
     sv := ScrollView {
         viewport-width: max(self.visible-width, grid.min-width);
@@ -438,46 +437,46 @@ export component Panels inherits Rectangle {
             padding-bottom: 4px;
             VerticalLayout {
                 alignment: start;
-                spacing: 10px;
+                spacing: 8px;
                 horizontal-stretch: 1;
                 RegexPanel { }
                 NamePanel { }
-                ExtensionPanel { }
-            }
-            VerticalLayout {
-                alignment: start;
-                spacing: 10px;
-                horizontal-stretch: 1;
                 ReplacePanel { }
                 CasePanel { }
-                FolderPanel { }
             }
             VerticalLayout {
                 alignment: start;
-                spacing: 10px;
+                spacing: 8px;
                 horizontal-stretch: 1;
                 RemovePanel { }
                 MoveCopyPanel { }
             }
             VerticalLayout {
                 alignment: start;
-                spacing: 10px;
+                spacing: 8px;
                 horizontal-stretch: 1;
                 AddPanel { }
                 AutoDatePanel { }
             }
             VerticalLayout {
                 alignment: start;
-                spacing: 10px;
+                spacing: 8px;
                 horizontal-stretch: 1;
+                FolderPanel { }
                 NumberingPanel { }
-                LocationPanel { }
+                ExtensionPanel { }
             }
             VerticalLayout {
                 alignment: start;
-                spacing: 10px;
-                horizontal-stretch: 1.45;
+                spacing: 8px;
+                horizontal-stretch: 1.2;
                 FiltersPanel { }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                horizontal-stretch: 1.2;
+                LocationPanel { }
                 SpecialPanel { }
             }
         }

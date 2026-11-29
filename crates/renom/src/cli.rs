@@ -27,7 +27,7 @@ renom --preset tidy.json ~/Downloads --apply\n  \
 renom --undo\n\n\
 Without --apply nothing is changed. The exit status is 0 when every file can be (or was) \
 renamed, 1 when some can't (a name taken, two the same, an invalid name), 2 for a bad \
-command line.\n\nSettings: ~/.config/renom/settings.json; the undo log: \
+command line.\n\nThe window's place: ~/.config/renom/window.json; the undo log: \
 ~/.local/state/renom/undo.json (RENOM_HOME overrides both).";
 
 #[derive(Parser, Debug, Default)]

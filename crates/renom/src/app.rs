@@ -178,7 +178,6 @@ impl App {
         let rules = start
             .rules
             .clone()
-            .or_else(|| if settings.remember_rules { settings.rules.clone() } else { None })
             .unwrap_or_default();
         let app = Rc::new(RefCell::new(App {
             ui: ui.as_weak(),
@@ -258,16 +257,51 @@ impl App {
             ui.window().set_maximized(true);
             ui.set_window_maximized(true);
         }
+        let place = app.borrow().settings.window;
+        let maximized = app.borrow().settings.maximized;
         let weak = Rc::downgrade(&app);
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(app) = weak.upgrade() {
                 if let Ok(a) = app.try_borrow() {
                     a.apply_zoom();
                     let ui = a.ui();
-                    ui.set_window_maximized(ui.window().is_maximized() || a.settings.maximized);
+                    ui.set_window_maximized(ui.window().is_maximized() || maximized);
+                    // Where it was, in case the window manager didn't take
+                    // the place asked for as the window was made.
+                    if !maximized {
+                        if let Some((Some(x), Some(y))) = place.map(|p| (p.x, p.y)) {
+                            a.with_winit(|w| {
+                                w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y));
+                            });
+                        }
+                    }
                 }
             }
+            if let Some(app) = weak.upgrade() {
+                App::watch_window(&app, &app.borrow().ui());
+            }
         });
+        // Maximised as asked when the window was made, it can be put back
+        // at once: Slint takes the first resize (sent before the window
+        // manager has maximised it) as being unmaximised and passes that on.
+        // So once it is up, it is maximised again if it isn't.
+        if maximized {
+            for wait in [150, 600] {
+                let weak = Rc::downgrade(&app);
+                slint::Timer::single_shot(Duration::from_millis(wait), move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    let Ok(a) = app.try_borrow() else { return };
+                    let mut is = true;
+                    a.with_winit(|w| is = w.is_maximized());
+                    if !is && !a.fullscreen {
+                        let ui = a.ui();
+                        ui.window().set_maximized(true);
+                        a.with_winit(|w| w.set_maximized(true));
+                        ui.set_window_maximized(true);
+                    }
+                });
+            }
+        }
         let weak = Rc::downgrade(&app);
         ui.window().on_close_requested(move || {
             if let Some(app) = weak.upgrade() {
@@ -364,7 +398,6 @@ impl App {
         });
         on!(app, t, on_set_width, |a, w: f32| {
             a.settings.tree_width = w;
-            a.settings.save();
         });
 
         let g = ui.global::<AppGlobal>();
@@ -402,7 +435,6 @@ impl App {
             if let Some(n) = names.row_data(i as usize) {
                 a.settings.theme = n.into();
             }
-            a.settings.save();
         });
         on!(app, g, on_zoom_by, |a, d: i32| a.zoom_by(d));
         on!(app, g, on_choose_log, |a| {
@@ -412,13 +444,11 @@ impl App {
                 .save_file()
             {
                 a.settings.log_path = p.to_string_lossy().into_owned();
-                a.settings.save();
                 a.sync_settings();
             }
         });
         on!(app, g, on_set_split, |a, v: f32| {
             a.settings.split = v;
-            a.settings.save();
         });
 
         on!(app, ui, on_start_drag, |a| {
@@ -484,7 +514,6 @@ impl App {
         g.set_confirm_before(s.confirm_before);
         g.set_confirm_after(s.confirm_after);
         g.set_auto_select(s.auto_select);
-        g.set_remember_rules(s.remember_rules);
         g.set_log_path(ss(&s.log_path));
         g.set_show_viewer(s.show_viewer);
         g.set_zoom(self.zoom());
@@ -517,34 +546,110 @@ impl App {
         if std::mem::replace(&mut self.window_kept, true) {
             return;
         }
-        let ui = self.ui();
-        let maximized = ui.window().is_maximized();
-        if !self.fullscreen && !maximized {
-            let mut place = None;
-            self.with_winit(|w| {
-                if w.is_minimized() == Some(true) {
-                    return;
-                }
-                let size = w.inner_size();
-                let at = w.outer_position().ok();
-                let k = ui.window().scale_factor().max(0.1);
-                place = Some(WindowPlace {
-                    x: at.map(|p| p.x),
-                    y: at.map(|p| p.y),
-                    width: (size.width as f32 / k).round() as u32,
-                    height: (size.height as f32 / k).round() as u32,
-                });
+        self.record_place();
+        self.settings.save();
+    }
+
+    /// Notes where the window is, how big, and whether it is maximised, for
+    /// next time. Called as the window moves or changes size, so that the
+    /// size it had before being maximised is the one kept.
+    fn record_place(&mut self) {
+        if self.fullscreen {
+            return;
+        }
+        let mut place = None;
+        let mut maximized = None;
+        self.with_winit(|w| {
+            if w.is_minimized() == Some(true) || w.fullscreen().is_some() {
+                return;
+            }
+            let m = w.is_maximized();
+            maximized = Some(m);
+            if m {
+                return;
+            }
+            // In the window system's own logical pixels (not zoomed): the
+            // size the window opens at next time, at 100%.
+            let k = (w.scale_factor() as f32).max(0.1);
+            let size = w.inner_size();
+            let at = w.outer_position().ok();
+            place = Some(WindowPlace {
+                x: at.map(|p| p.x),
+                y: at.map(|p| p.y),
+                width: (size.width as f32 / k).round() as u32,
+                height: (size.height as f32 / k).round() as u32,
             });
-            if place.is_some() {
-                self.settings.window = place;
+        });
+        if let Some(m) = maximized {
+            self.settings.maximized = m;
+            let ui = self.ui();
+            if ui.get_window_maximized() != m {
+                ui.set_window_maximized(m);
             }
         }
-        self.settings.maximized = maximized;
-        self.rules = sync::read(&ui, &self.rules);
-        self.settings.rules = self.settings.remember_rules.then(|| self.rules.clone());
-        self.settings.folder = self.folder.to_string_lossy().into_owned();
-        self.settings.show_tree = ui.global::<AppGlobal>().get_show_tree();
-        self.settings.save();
+        if let Some(p) = place.filter(|p| p.width >= 600 && p.height >= 400) {
+            self.settings.window = Some(p);
+        }
+    }
+
+    /// Follows the window system's events Slint doesn't: the window moved,
+    /// resized or (un)maximised, and Ctrl with the mouse wheel to zoom.
+    fn watch_window(app: &Rc<RefCell<App>>, ui: &MainWindow) {
+        use slint::winit_030::winit::event::{MouseScrollDelta, WindowEvent as W};
+        use slint::winit_030::{EventResult, WinitWindowAccessor};
+        let weak = Rc::downgrade(app);
+        let mut ctrl = false;
+        let mut wheel = 0.0f64;
+        ui.window().on_winit_window_event(move |_, event| match event {
+            W::ModifiersChanged(m) => {
+                ctrl = m.state().control_key();
+                wheel = 0.0;
+                EventResult::Propagate
+            }
+            W::MouseWheel { delta, .. } if ctrl => {
+                // A notch of the wheel is a step; a touchpad's pixels add up
+                // to one.
+                let steps = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => {
+                        wheel = 0.0;
+                        (*y as f64).signum() as i32
+                    }
+                    MouseScrollDelta::PixelDelta(p) => {
+                        wheel += p.y;
+                        if wheel.abs() >= 60.0 {
+                            let s = wheel.signum() as i32;
+                            wheel = 0.0;
+                            s
+                        } else {
+                            0
+                        }
+                    }
+                };
+                if steps != 0 {
+                    let weak = weak.clone();
+                    slint::Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(app) = weak.upgrade() {
+                            if let Ok(mut a) = app.try_borrow_mut() {
+                                a.zoom_by(steps);
+                            }
+                        }
+                    });
+                }
+                EventResult::PreventDefault
+            }
+            W::Moved(_) | W::Resized(_) => {
+                let weak = weak.clone();
+                slint::Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(app) = weak.upgrade() {
+                        if let Ok(mut a) = app.try_borrow_mut() {
+                            a.record_place();
+                        }
+                    }
+                });
+                EventResult::Propagate
+            }
+            _ => EventResult::Propagate,
+        });
     }
 
     // ------------------------------------------------------------ zoom
@@ -587,7 +692,6 @@ impl App {
             _ => ZOOMS[(nearest as i32 + d.signum()).clamp(0, ZOOMS.len() as i32 - 1) as usize],
         };
         self.settings.zoom = next;
-        self.settings.save();
         self.apply_zoom();
         self.toast(&format!("Zoom {}%", (next * 100.0).round()), false);
     }
@@ -1077,7 +1181,6 @@ impl App {
             self.settings.sort.key = k;
             self.settings.sort.descending = false;
         }
-        self.settings.save();
         self.sync_settings();
         self.resort();
         self.refresh_now();
@@ -1801,11 +1904,9 @@ impl App {
             "confirm-before" => s.confirm_before = v,
             "confirm-after" => s.confirm_after = v,
             "auto-select" => s.auto_select = v,
-            "remember-rules" => s.remember_rules = v,
             "grid" => s.grid = v,
             _ => return,
         }
-        self.settings.save();
         self.sync_settings();
     }
 
@@ -1820,6 +1921,7 @@ impl App {
             checked: false,
             enabled: true,
             separator: false,
+            top: 0.0,
         };
         let c = |text: &str, shortcut: &str, id: &str, on: bool| MenuEntry {
             checkable: true,
@@ -1927,11 +2029,22 @@ impl App {
             sep(),
             e("Attributes and timestamps are in Special (14)", "", "noop"),
         ];
-        g.set_menu_actions(ModelRc::new(VecModel::from(actions)));
-        g.set_menu_list(ModelRc::new(VecModel::from(list)));
-        g.set_menu_display(ModelRc::new(VecModel::from(display)));
-        g.set_menu_options(ModelRc::new(VecModel::from(options)));
-        g.set_menu_special(ModelRc::new(VecModel::from(special)));
+        // Where each entry starts in its list (a line 30 px, a separator 9;
+        // as main.slint draws them): the menus find the one under the pointer
+        // from it.
+        let placed = |mut v: Vec<MenuEntry>| {
+            let mut top = 0.0;
+            for m in &mut v {
+                m.top = top;
+                top += if m.separator { 9.0 } else { 30.0 };
+            }
+            ModelRc::new(VecModel::from(v))
+        };
+        g.set_menu_actions(placed(actions));
+        g.set_menu_list(placed(list));
+        g.set_menu_display(placed(display));
+        g.set_menu_options(placed(options));
+        g.set_menu_special(placed(special));
     }
 
     fn action(&mut self, id: &str) {
@@ -2040,11 +2153,9 @@ impl App {
             "toggle-tree" => {
                 g.set_show_tree(!g.get_show_tree());
                 self.settings.show_tree = g.get_show_tree();
-                self.settings.save();
             }
             "toggle-viewer" => {
                 self.settings.show_viewer = !self.settings.show_viewer;
-                self.settings.save();
                 self.sync_settings();
                 self.update_viewer();
             }
@@ -2060,7 +2171,6 @@ impl App {
                     "col-accessed" => s.show_accessed = !s.show_accessed,
                     _ => s.grid = !s.grid,
                 }
-                self.settings.save();
                 self.sync_settings();
             }
             "sort-natural" | "sort-group" | "sort-mixed" => {
@@ -2070,7 +2180,6 @@ impl App {
                     "sort-group" => s.group_affected = !s.group_affected,
                     _ => s.sort.mixed = !s.sort.mixed,
                 }
-                self.settings.save();
                 self.sync_settings();
                 self.resort();
                 self.refresh_now();
@@ -2120,12 +2229,10 @@ impl App {
                 } else {
                     self.settings.log_path.clear();
                 }
-                self.settings.save();
                 self.sync_settings();
             }
             "log-off" => {
                 self.settings.log_path.clear();
-                self.settings.save();
                 self.sync_settings();
             }
             "edit-translations" => self.open_editor("translations"),

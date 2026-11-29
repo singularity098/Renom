@@ -41,6 +41,8 @@ export struct MenuEntry {
     checked: bool,
     enabled: bool,
     separator: bool,
+    // How far down its menu's list it starts (set by `placed` in app.rs).
+    top: length,
 }
 
 export struct PreviewRow {
@@ -268,7 +270,6 @@ export global App {
     in property <bool> confirm-before;
     in property <bool> confirm-after;
     in property <bool> auto-select;
-    in property <bool> remember-rules;
     in property <string> log-path;
     in property <string> version;
 

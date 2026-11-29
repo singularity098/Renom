@@ -1,8 +1,9 @@
-//! The window's settings, kept between runs in `~/.config/renom/settings.json`
-//! (`$RENOM_HOME/settings.json` when that is set).
+//! The window's settings. They last only while Renom runs: every launch
+//! starts from the defaults. Only where the window was (its place and size,
+//! and whether it was maximised) is kept between runs, in
+//! `~/.config/renom/window.json` (`$RENOM_HOME/window.json` when that is set).
 
 use renom_core::files::SortOptions;
-use renom_core::Rules;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -14,8 +15,15 @@ pub struct WindowPlace {
     pub height: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
+/// What is kept between runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    window: Option<WindowPlace>,
+    maximized: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// The theme's name (Laser, Ember…).
     pub theme: String,
@@ -39,10 +47,7 @@ pub struct Settings {
     pub confirm_before: bool,
     pub confirm_after: bool,
     pub auto_select: bool,
-    pub remember_rules: bool,
     pub log_path: String,
-    /// The rules as they were when Renom closed.
-    pub rules: Option<Rules>,
 }
 
 impl Default for Settings {
@@ -68,9 +73,7 @@ impl Default for Settings {
             confirm_before: true,
             confirm_after: false,
             auto_select: false,
-            remember_rules: true,
             log_path: String::new(),
-            rules: None,
         }
     }
 }
@@ -86,28 +89,35 @@ pub fn config_dir() -> Option<PathBuf> {
 }
 
 impl Settings {
+    /// The defaults, in the window's place from last time.
     pub fn load() -> Self {
-        let Some(path) = config_dir().map(|d| d.join("settings.json")) else {
-            return Self::default();
+        let mut s = Self::default();
+        let Some(path) = config_dir().map(|d| d.join("window.json")) else {
+            return s;
         };
-        match std::fs::read(&path) {
-            Ok(data) => serde_json::from_slice(&data).unwrap_or_else(|e| {
-                log::warn!("{}: {e}; starting afresh", path.display());
-                Self::default()
-            }),
-            Err(_) => Self::default(),
+        if let Ok(data) = std::fs::read(&path) {
+            match serde_json::from_slice::<Kept>(&data) {
+                Ok(k) => {
+                    s.window = k.window;
+                    s.maximized = k.maximized;
+                }
+                Err(e) => log::warn!("{}: {e}", path.display()),
+            }
         }
+        s
     }
 
+    /// Keeps the window's place for next time (and nothing else).
     pub fn save(&self) {
         let Some(dir) = config_dir() else { return };
+        let kept = Kept { window: self.window, maximized: self.maximized };
         let result = std::fs::create_dir_all(&dir).and_then(|_| {
-            let tmp = dir.join("settings.json.tmp");
-            std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default())?;
-            std::fs::rename(tmp, dir.join("settings.json"))
+            let tmp = dir.join("window.json.tmp");
+            std::fs::write(&tmp, serde_json::to_vec_pretty(&kept).unwrap_or_default())?;
+            std::fs::rename(tmp, dir.join("window.json"))
         });
         if let Err(e) = result {
-            log::warn!("could not save the settings: {e}");
+            log::warn!("could not keep the window's place: {e}");
         }
     }
 }

@@ -34,57 +34,183 @@ component ResizeHandle inherits TouchArea {
     }
 }
 
-// A menu in the title bar.
+// The title bar's menus. Their lists are drawn over the window by
+// `MenuLayer` (not as popups), so that they can follow the pointer: once a
+// menu is open, moving onto another title opens that one; pressing a title,
+// dragging down a list and letting go picks the entry let go on.
+global Menus {
+    // The menu open (0 Actions … 4 Special), -1 for none.
+    in-out property <int> open: -1;
+    // Where its list goes, in the window.
+    in-out property <length> x;
+    in-out property <length> y;
+    // The pointer, in the window, while a menu is open.
+    in-out property <length> px;
+    in-out property <length> py;
+    // A title was pressed and the button is still down.
+    in-out property <bool> dragging;
+    // The entry under the pointer (if it can be picked), the title under it,
+    // and whether it is over the open list.
+    in-out property <string> hot;
+    in-out property <int> hot-title: -1;
+    in-out property <bool> over-list;
+
+    public function show(i: int, x: length, y: length) {
+        self.hot = "";
+        self.over-list = false;
+        self.x = x;
+        self.y = y;
+        self.open = i;
+    }
+    public function close() {
+        self.open = -1;
+        self.dragging = false;
+        self.hot = "";
+        self.over-list = false;
+    }
+    public function pick(id: string) {
+        self.close();
+        App.action(id);
+    }
+    // The button let go of (after a press on a title or in the list).
+    public function release() {
+        self.dragging = false;
+        if self.hot != "" {
+            self.pick(self.hot);
+        } else if !self.over-list && self.hot-title < 0 {
+            self.close();
+        }
+    }
+}
+
+// A menu's title in the title bar.
 component MenuButton inherits Rectangle {
     in property <string> text;
-    in property <[MenuEntry]> entries;
-    callback done;
+    in property <int> index;
+    property <bool> open: Menus.open == root.index;
+    property <bool> hot: Menus.open >= 0
+        && Menus.px >= self.absolute-position.x && Menus.px < self.absolute-position.x + self.width
+        && Menus.py >= self.absolute-position.y && Menus.py < self.absolute-position.y + self.height;
+    changed hot => {
+        if self.hot {
+            Menus.hot-title = root.index;
+            if !self.open { root.show(); }
+        } else if Menus.hot-title == root.index {
+            Menus.hot-title = -1;
+        }
+    }
+    function show() {
+        Menus.show(root.index, self.absolute-position.x, self.absolute-position.y + self.height + 4px);
+    }
     height: 30px;
     width: label.preferred-width + 22px;
     border-radius: 8px;
-    background: touch.pressed ? Theme.pressed : touch.has-hover ? #ffffff12 : transparent;
+    background: root.open ? Theme.pressed : touch.has-hover ? #ffffff12 : transparent;
     label := Text {
         text: root.text;
         font-size: Theme.font-small + 1px;
         font-weight: Theme.regular;
-        color: touch.has-hover ? Theme.text : Theme.text-dim;
+        color: root.open || touch.has-hover ? Theme.text : Theme.text-dim;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    touch := TouchArea { clicked => { menu.show(); } }
-    menu := PopupWindow {
-        close-policy: close-on-click-outside;
-        x: 0;
-        y: root.height + 4px;
+    // Only pressed while no menu is open (MenuLayer covers the titles then).
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left { return; }
+            if e.kind == PointerEventKind.down {
+                Menus.px = root.absolute-position.x + self.mouse-x;
+                Menus.py = root.absolute-position.y + self.mouse-y;
+                Menus.hot-title = root.index;
+                Menus.dragging = true;
+                root.show();
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && Menus.dragging {
+                Menus.release();
+            }
+        }
+        moved => {
+            if Menus.dragging {
+                Menus.px = root.absolute-position.x + self.mouse-x;
+                Menus.py = root.absolute-position.y + self.mouse-y;
+            }
+        }
+    }
+}
+
+// The open menu's list, over the whole window, catching the pointer.
+component MenuLayer inherits Rectangle {
+    property <[MenuEntry]> entries: Menus.open == 0 ? App.menu-actions
+        : Menus.open == 1 ? App.menu-list
+        : Menus.open == 2 ? App.menu-display
+        : Menus.open == 3 ? App.menu-options
+        : App.menu-special;
+    list := Rectangle {
+        x: max(0, min(Menus.x, root.width - self.width - 4px));
+        y: Menus.y;
         width: 330px;
-        height: list.preferred-height;
-        Rectangle {
-            background: Theme.popup;
-            border-radius: 10px;
-            border-width: 1px;
-            border-color: Theme.border-strong;
-            drop-shadow-blur: 18px;
-            drop-shadow-color: #000000b0;
-            list := VerticalLayout {
-                padding: 5px;
-                for e in root.entries: Rectangle {
-                    height: e.separator ? 9px : 30px;
-                    if e.separator: Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Theme.border; }
-                    if !e.separator: MenuItem {
-                        width: parent.width;
-                        text: e.text;
-                        shortcut: e.shortcut;
-                        checkable: e.checkable;
-                        checked: e.checked;
-                        enabled: e.enabled;
-                        clicked => {
-                            menu.close();
-                            App.action(e.id);
-                            root.done();
-                        }
-                    }
+        height: items.preferred-height;
+        property <bool> inside: Menus.px >= self.x && Menus.px < self.x + self.width
+            && Menus.py >= self.y && Menus.py < self.y + self.height;
+        changed inside => { Menus.over-list = self.inside; }
+        background: Theme.popup;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #000000b0;
+        items := VerticalLayout {
+            padding: 5px;
+            for e in root.entries: Rectangle {
+                height: e.separator ? 9px : 30px;
+                // (Not from absolute-position: that would loop through the
+                // layout.)
+                property <bool> hot: !e.separator && e.enabled && list.inside
+                    && Menus.py >= list.y + 5px + e.top && Menus.py < list.y + 5px + e.top + 30px;
+                changed hot => {
+                    if self.hot { Menus.hot = e.id; } else if Menus.hot == e.id { Menus.hot = ""; }
+                }
+                if e.separator: Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Theme.border; }
+                if !e.separator: MenuItem {
+                    width: parent.width;
+                    text: e.text;
+                    shortcut: e.shortcut;
+                    checkable: e.checkable;
+                    checked: e.checked;
+                    enabled: e.enabled;
+                    highlighted: parent.hot;
                 }
             }
+        }
+    }
+    // Over the list and the titles: every move and press comes here.
+    TouchArea {
+        pointer-event(e) => {
+            Menus.px = self.mouse-x;
+            Menus.py = self.mouse-y;
+            if e.kind == PointerEventKind.down {
+                if e.button != PointerEventButton.left {
+                    if !Menus.over-list { Menus.close(); }
+                } else if Menus.hot-title == Menus.open {
+                    // The open menu's title pressed again.
+                    Menus.close();
+                } else if !Menus.over-list && Menus.hot-title < 0 {
+                    Menus.close();
+                }
+            } else if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                Menus.release();
+            }
+        }
+        moved => {
+            Menus.px = self.mouse-x;
+            Menus.py = self.mouse-y;
+        }
+        scroll-event(e) => { accept }
+    }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Alt { Menus.close(); }
+            accept
         }
     }
 }
@@ -136,11 +262,11 @@ component TopBar inherits Rectangle {
             vertical-alignment: center;
         }
         Rectangle { width: 14px; }
-        MenuButton { y: (parent.height - self.height) / 2; text: "Actions"; entries: App.menu-actions; done => { root.done(); } }
-        MenuButton { y: (parent.height - self.height) / 2; text: "List"; entries: App.menu-list; done => { root.done(); } }
-        MenuButton { y: (parent.height - self.height) / 2; text: "Display"; entries: App.menu-display; done => { root.done(); } }
-        MenuButton { y: (parent.height - self.height) / 2; text: "Options"; entries: App.menu-options; done => { root.done(); } }
-        MenuButton { y: (parent.height - self.height) / 2; text: "Special"; entries: App.menu-special; done => { root.done(); } }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Actions"; index: 0; }
+        MenuButton { y: (parent.height - self.height) / 2; text: "List"; index: 1; }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Display"; index: 2; }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Options"; index: 3; }
+        MenuButton { y: (parent.height - self.height) / 2; text: "Special"; index: 4; }
         Rectangle { width: 8px; }
         IconButton { y: (parent.height - self.height) / 2; icon: Icons.folder-open-line; tip: "Open a preset (Ctrl+O)"; clicked => { App.action("preset-open"); } }
         IconButton { y: (parent.height - self.height) / 2; icon: Icons.save-line; tip: "Save the rules as a preset (Ctrl+S)"; clicked => { App.action("preset-save"); } }
@@ -411,6 +537,13 @@ export component MainWindow inherits Window {
         tip: "Leave fullscreen (F11)";
         clicked => { root.toggle-fullscreen(); }
     }
+
+    // A menu's list, over the rest; the list keys again once it closes.
+    property <int> menu-open: Menus.open;
+    changed menu-open => {
+        if root.menu-open < 0 { keys.focus(); }
+    }
+    if Menus.open >= 0 && !root.fullscreen: MenuLayer { width: root.width; height: root.height; }
 
     if root.toast != "": Rectangle {
         x: (root.width - self.width) / 2;

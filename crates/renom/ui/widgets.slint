@@ -333,7 +333,10 @@ export component Field inherits Rectangle {
     }
 }
 
-// A whole number, typed or stepped (the arrows or the mouse wheel).
+// A whole number, typed or stepped (the arrows, the Up and Down keys or the
+// mouse wheel). `changed-value` fires on each change; `committed` once a
+// change is finished (a step, Enter, or leaving the field), with the value
+// before it.
 export component NumField inherits Rectangle {
     in-out property <int> value;
     in property <int> minimum: -999999;
@@ -341,6 +344,9 @@ export component NumField inherits Rectangle {
     in property <string> tip;
     in property <bool> enabled: true;
     callback changed-value(int);
+    callback committed(int, int);
+    // The value when last committed.
+    property <int> was;
     height: Theme.field;
     min-width: 54px;
     preferred-width: 62px;
@@ -350,33 +356,30 @@ export component NumField inherits Rectangle {
         root.value = max(root.minimum, min(root.maximum, v));
         input.text = root.value;
         root.changed-value(root.value);
+        root.commit();
     }
-    init => { input.text = root.value; }
+    function commit() {
+        if root.value != root.was {
+            let old = root.was;
+            root.was = root.value;
+            root.committed(root.value, old);
+        }
+    }
+    function wheel(dy: length) -> EventResult {
+        if !root.enabled { return reject; }
+        if dy > 0 { root.set(root.value + 1); return accept; }
+        if dy < 0 { root.set(root.value - 1); return accept; }
+        reject
+    }
+    init => { input.text = root.value; root.was = root.value; }
     changed value => {
         if input.text.to-float() != root.value || input.text == "" {
             input.text = root.value;
         }
+        // Set from outside (not typed): nothing to commit.
+        if !input.has-focus { root.was = root.value; }
     }
 
-    // The arrows.
-    Rectangle {
-        x: parent.width - 17px;
-        width: 16px;
-        VerticalLayout {
-            padding-top: 2px;
-            padding-bottom: 2px;
-            up := TouchArea {
-                enabled: root.enabled;
-                clicked => { root.set(root.value + 1); }
-                Icon { width: 10px; height: 10px; line: Icons.chevron-up; weight: 2.6; tint: up.has-hover ? Theme.text : Theme.text-faint; }
-            }
-            down := TouchArea {
-                enabled: root.enabled;
-                clicked => { root.set(root.value - 1); }
-                Icon { width: 10px; height: 10px; line: Icons.chevron-down; weight: 2.6; tint: down.has-hover ? Theme.text : Theme.text-faint; }
-            }
-        }
-    }
     body := Rectangle {
         border-radius: Theme.radius-small;
         background: Theme.surface-2;
@@ -387,15 +390,11 @@ export component NumField inherits Rectangle {
             enabled: root.enabled;
             mouse-cursor: MouseCursor.text;
             clicked => { input.focus(); }
-            scroll-event(e) => {
-                if e.delta-y > 0 { root.set(root.value + 1); return accept; }
-                if e.delta-y < 0 { root.set(root.value - 1); return accept; }
-                reject
-            }
+            scroll-event(e) => { root.wheel(e.delta-y) }
         }
         Rectangle {
             x: 7px;
-            width: parent.width - 7px - 16px;
+            width: parent.width - 7px - 17px;
             clip: true;
             input := TextInput {
                 width: parent.width;
@@ -415,10 +414,58 @@ export component NumField inherits Rectangle {
                         root.changed-value(root.value);
                     }
                 }
+                accepted => { root.commit(); }
+                changed has-focus => {
+                    if !self.has-focus {
+                        self.text = root.value;
+                        root.commit();
+                    }
+                }
                 key-pressed(e) => {
                     if e.text == Key.UpArrow { root.set(root.value + 1); return accept; }
                     if e.text == Key.DownArrow { root.set(root.value - 1); return accept; }
                     reject
+                }
+            }
+        }
+        // The arrows, over the box (so that they get the clicks).
+        Rectangle {
+            x: parent.width - 17px;
+            width: 16px;
+            VerticalLayout {
+                padding-top: 2px;
+                padding-bottom: 2px;
+                up := TouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: self.enabled ? pointer : default;
+                    clicked => { root.set(root.value + 1); }
+                    scroll-event(e) => { root.wheel(e.delta-y) }
+                    Rectangle {
+                        border-radius: 3px;
+                        background: up.pressed ? Theme.pressed : up.has-hover ? #ffffff14 : transparent;
+                    }
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 10px; height: 10px; line: Icons.chevron-up; weight: 2.6;
+                        tint: up.has-hover ? Theme.text : Theme.text-faint;
+                    }
+                }
+                down := TouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: self.enabled ? pointer : default;
+                    clicked => { root.set(root.value - 1); }
+                    scroll-event(e) => { root.wheel(e.delta-y) }
+                    Rectangle {
+                        border-radius: 3px;
+                        background: down.pressed ? Theme.pressed : down.has-hover ? #ffffff14 : transparent;
+                    }
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 10px; height: 10px; line: Icons.chevron-down; weight: 2.6;
+                        tint: down.has-hover ? Theme.text : Theme.text-faint;
+                    }
                 }
             }
         }
@@ -483,11 +530,13 @@ export component MenuItem inherits Rectangle {
     in property <bool> checked;
     in property <bool> checkable;
     in property <bool> enabled: true;
+    // Lit as if hovered (the title bar's menus track the pointer themselves).
+    in property <bool> highlighted;
     callback clicked;
     height: 30px;
     body := Rectangle {
         border-radius: 6px;
-        background: touch.has-hover && root.enabled ? #ffffff14 : transparent;
+        background: (touch.has-hover || root.highlighted) && root.enabled ? #ffffff14 : transparent;
         opacity: root.enabled ? 1 : 0.4;
         HorizontalLayout {
             padding-left: 8px;

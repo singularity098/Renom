@@ -50,7 +50,9 @@ folder; `renom rules.json` with a preset).
   with a format such as `%name% (%count%)`, overwrite, `/` makes folders,
   extensions as part of the name, logging) and Special.
 * **Presets** (saved sets of rules) are JSON files: Ctrl+S,
-  Ctrl+O. The panels are kept as they were for next time too.
+  Ctrl+O. Every launch starts afresh: the panels and settings last only
+  until Renom is closed (save a preset to keep rules). Only the window's
+  place, size and maximised state are kept.
 * **Undo** (Ctrl+Z) puts back the last renaming, from the window or the
   command line, timestamps and attributes included.
 
@@ -58,7 +60,8 @@ Keys: Ctrl+R rename, Ctrl+P preview, Ctrl+Z undo, Ctrl+A/D/I select all,
 none, invert, F2 rename by hand, F5 refresh, F9 list only, Ctrl+F9 bigger
 list, F11 the tree, Ctrl+F11 fullscreen, Ctrl+T reset, Ctrl+E revert,
 Ctrl+J jump to a path, Backspace the folder above, Alt+Left/Right back and
-forward, Alt+Up/Down move the selected in the list, Ctrl+plus/minus/0 zoom.
+forward, Alt+Up/Down move the selected in the list, Ctrl+plus/minus/0 or Ctrl+mouse
+wheel zoom.
 
 ## The command line
 
@@ -96,8 +99,8 @@ name, `--gui` opens the window with the options given. The exit status is 0
 when everything can be (or was) renamed, 1 when some can't, 2 for a bad
 command line.
 
-Settings are kept in `~/.config/renom/settings.json`, the undo log in
-`~/.local/state/renom/undo.json` (`RENOM_HOME` overrides both).
+The window's place is kept in `~/.config/renom/window.json`, the undo log
+in `~/.local/state/renom/undo.json` (`RENOM_HOME` overrides both).
 
 ## Downloads
 
