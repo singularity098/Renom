@@ -1,5 +1,5 @@
 // The folder tree down the left: the places at the top (home, the file
-// system, the network places of Dolphin's Places panel), each folder
+// system, and Remote: the network places of Dolphin's Places panel), each folder
 // opening (the arrow) to show the folders in it. Click one to list it.
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
@@ -63,7 +63,7 @@ export component FolderTree inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     width: 16px;
                     height: 16px;
-                    line: row.network && row.depth == 0 ? Icons.network-line : row.root && row.path == "/" ? "M 4 7 C 4 4.5 20 4.5 20 7 L 20 17 C 20 19.5 4 19.5 4 17 Z M 4 7 C 4 9.5 20 9.5 20 7 M 4 12 C 4 14.5 20 14.5 20 12" : row.root && row.depth == 0 && row.name == "Home" ? Icons.home-line : row.expanded ? Icons.folder-open-line : Icons.folder-line;
+                    line: row.network && row.root ? Icons.network-line : row.root && row.path == "/" ? "M 4 7 C 4 4.5 20 4.5 20 7 L 20 17 C 20 19.5 4 19.5 4 17 Z M 4 7 C 4 9.5 20 9.5 20 7 M 4 12 C 4 14.5 20 14.5 20 12" : row.root && row.depth == 0 && row.name == "Home" ? Icons.home-line : row.expanded ? Icons.folder-open-line : Icons.folder-line;
                     weight: 1.6;
                     tint: row.current ? Theme.paint-a : row.root ? Theme.paint-b : Theme.paint-a.transparentize(25%);
                 }

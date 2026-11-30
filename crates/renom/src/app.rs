@@ -115,6 +115,8 @@ struct Node {
     expanded: bool,
     has_children: bool,
     root: bool,
+    /// The Remote group: no folder of its own, it holds the network places.
+    group: bool,
 }
 
 /// What the question dialog is asking.
@@ -386,7 +388,9 @@ impl App {
         let t = ui.global::<Tree>();
         on!(app, t, on_toggle, |a, i: i32| a.tree_toggle(i as usize));
         on!(app, t, on_open, |a, i: i32| {
-            if a.tree.get(i as usize).is_some() && a.tree_mount(i as usize) {
+            if a.tree.get(i as usize).is_some_and(|n| n.group) {
+                a.tree_toggle(i as usize);
+            } else if a.tree.get(i as usize).is_some() && a.tree_mount(i as usize) {
                 let p = a.tree[i as usize].path.clone();
                 if !a.tree[i as usize].expanded {
                     a.tree_toggle(i as usize);
@@ -1333,6 +1337,7 @@ impl App {
                 expanded: false,
                 has_children: true,
                 root: true,
+                group: false,
             },
             Node {
                 path: PathBuf::from("/"),
@@ -1342,20 +1347,42 @@ impl App {
                 expanded: false,
                 has_children: true,
                 root: true,
+                group: false,
             },
         ];
-        // The network places in Dolphin's Places panel, opened (through
-        // kio-fuse) when first used.
-        self.tree.extend(remote::places().into_iter().map(|p| Node {
-            path: PathBuf::new(),
-            url: Some(p.url),
-            name: p.name,
-            depth: 0,
-            expanded: false,
-            has_children: true,
-            root: true,
-        }));
+        // The network places in Dolphin's Places panel, in a Remote group
+        // (closed at the start).
+        if !remote::places().is_empty() {
+            self.tree.push(Node {
+                path: PathBuf::new(),
+                url: None,
+                name: "Remote".into(),
+                depth: 0,
+                expanded: false,
+                has_children: true,
+                root: true,
+                group: true,
+            });
+        }
         self.show_tree();
+    }
+
+    /// The network places in Dolphin's Places panel, under the Remote
+    /// group, opened (through kio-fuse) when first used.
+    fn remote_places(depth: i32) -> Vec<Node> {
+        remote::places()
+            .into_iter()
+            .map(|p| Node {
+                path: PathBuf::new(),
+                url: Some(p.url),
+                name: p.name,
+                depth,
+                expanded: false,
+                has_children: true,
+                root: true,
+                group: false,
+            })
+            .collect()
     }
 
     /// Opens a network place of the tree (once): true when it can be
@@ -1394,8 +1421,15 @@ impl App {
         if self.tree[i].expanded || !self.tree_mount(i) {
             return;
         }
-        let kids = self.subfolders(&self.tree[i].path);
         let depth = self.tree[i].depth + 1;
+        if self.tree[i].group {
+            let places = Self::remote_places(depth);
+            self.tree[i].expanded = true;
+            self.tree[i].has_children = !places.is_empty();
+            self.tree.splice(i + 1..i + 1, places);
+            return;
+        }
+        let kids = self.subfolders(&self.tree[i].path);
         self.tree[i].expanded = true;
         self.tree[i].has_children = !kids.is_empty();
         let nodes = kids.into_iter().map(|(path, name)| Node {
@@ -1406,6 +1440,7 @@ impl App {
             expanded: false,
             has_children: true,
             root: false,
+            group: false,
         });
         self.tree.splice(i + 1..i + 1, nodes);
     }
@@ -1431,8 +1466,12 @@ impl App {
 
     /// Opens the tree down to `dir`.
     fn tree_reveal(&mut self, dir: &Path) {
-        // A network place not opened yet that `dir` is in: open it now.
+        // A network place not opened yet that `dir` is in: open it now
+        // (opening the Remote group first).
         if let Some(url) = remote::url_of(dir) {
+            if let Some(g) = self.tree.iter().position(|n| n.group) {
+                self.tree_expand(g);
+            }
             let inside = |place: &str| {
                 let place = place.trim_end_matches('/');
                 url == place || url.starts_with(&format!("{place}/"))
@@ -1493,13 +1532,13 @@ impl App {
             .iter()
             .map(|n| TreeRow {
                 name: ss(&n.name),
-                path: ss(n.url.clone().unwrap_or_else(|| tilde(&n.path))),
+                path: ss(if n.group { "Network places from Dolphin's Places panel".into() } else { n.url.clone().unwrap_or_else(|| tilde(&n.path)) }),
                 depth: n.depth,
                 expanded: n.expanded,
                 has_children: n.has_children,
                 current: n.path == self.folder,
                 root: n.root,
-                network: n.url.is_some(),
+                network: n.url.is_some() || n.group,
             })
             .collect();
         self.tree_rows.set_vec(rows);

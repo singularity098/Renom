@@ -13,8 +13,8 @@ panel is also an option on the command line, for scripts.
 `renom` on its own opens the window (`renom ~/Pictures` opens it on that
 folder; `renom rules.json` with a preset).
 
-* **The folder tree** on the left (Home, the file system and the network
-  places of Dolphin's Places panel), and **the file list** on the right: Name, **New Name** (a live preview), Size,
+* **The folder tree** on the left (Home, the file system and **Remote**,
+  the network places of Dolphin's Places panel), and **the file list** on the right: Name, **New Name** (a live preview), Size,
   Type, Modified (Created and Accessed in the Display menu). Only the
   **selected** entries are renamed, and only theirs show a new name: click,
   Ctrl+click, Shift+click, Ctrl+A. The column heads sort, and the files are
