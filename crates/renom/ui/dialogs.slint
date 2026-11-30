@@ -273,6 +273,11 @@ export component SettingsPanel inherits Rectangle {
                         detail: "Everything bigger or smaller (Ctrl+plus, Ctrl+minus, Ctrl+0)";
                         Stepper { text: round(App.zoom * 100) + "%"; step(d) => { App.zoom-by(d); } }
                     }
+                    SettingRow {
+                        label: "Allow only one instance";
+                        detail: "Starting Renom again, or opening a folder with it, comes back to this window";
+                        Toggle { y: (parent.height - self.height) / 2; checked: App.single-instance; toggled(v) => { App.set-setting("single-instance", v); } }
+                    }
                 }
                 SectionTitle { text: "RENAMING"; }
                 Card {

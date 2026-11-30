@@ -52,7 +52,11 @@ folder; `renom rules.json` with a preset).
 * **Presets** (saved sets of rules) are JSON files: Ctrl+S,
   Ctrl+O. Every launch starts afresh: the panels and settings last only
   until Renom is closed (save a preset to keep rules). Only the window's
-  place, size and maximised state are kept.
+  place, size and maximised state, and *Allow only one instance*, are kept.
+* **One window**: starting Renom again (or opening a folder with it from a
+  file manager) shows that folder in the window already open, which comes
+  to the front. Turn off *Allow only one instance* in Settings for a window
+  each time; rules or a preset given on the command line always open one.
 * **Undo** (Ctrl+Z) puts back the last renaming, from the window or the
   command line, timestamps and attributes included.
 

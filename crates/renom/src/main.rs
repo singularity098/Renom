@@ -6,6 +6,7 @@ mod cli;
 mod desktop;
 mod icons;
 mod settings;
+mod single;
 mod sync;
 
 slint::include_modules!();
@@ -72,10 +73,31 @@ fn window(args: &cli::Args) -> anyhow::Result<()> {
         (None, Some(p)) => Some(renom_core::preset::load(p)?.rules),
         _ => rules,
     };
+    // Plain paths go to a window already open; rules or a preset given
+    // ask for a window of their own.
+    let dir = settings::config_dir();
+    if let Some(dir) = dir.as_deref().filter(|_| settings.single_instance && rules.is_none() && preset.is_none()) {
+        if single::hand_over(dir, &paths) {
+            return Ok(());
+        }
+    }
     desktop::select_backend(false, settings.window, settings.maximized);
     let ui = MainWindow::new()?;
     icons::install(&ui);
     let app = app::App::start(&ui, settings, app::Start { paths, rules, preset })?;
+    // Later starts hand their paths to this window.
+    let _listening = {
+        let weak = std::rc::Rc::downgrade(&app);
+        let window = ui.as_weak();
+        single::on_open(move |paths| {
+            let (Some(app), Some(ui)) = (weak.upgrade(), window.upgrade()) else { return };
+            single::raise(ui.window());
+            if let Ok(mut a) = app.try_borrow_mut() {
+                a.open_paths(&paths);
+            };
+        });
+        dir.as_deref().and_then(single::listen)
+    };
     ui.run()?;
     app.borrow_mut().shutdown_public();
     Ok(())

@@ -1,6 +1,7 @@
 //! The window's settings. They last only while Renom runs: every launch
 //! starts from the defaults. Only where the window was (its place and size,
-//! and whether it was maximised) is kept between runs, in
+//! and whether it was maximised), and whether one window is allowed at a
+//! time, are kept between runs, in
 //! `~/.config/renom/window.json` (`$RENOM_HOME/window.json` when that is set).
 
 use renom_core::files::SortOptions;
@@ -16,11 +17,18 @@ pub struct WindowPlace {
 }
 
 /// What is kept between runs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
     window: Option<WindowPlace>,
     maximized: bool,
+    single_instance: bool,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self { window: None, maximized: false, single_instance: true }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +56,10 @@ pub struct Settings {
     pub confirm_after: bool,
     pub auto_select: bool,
     pub log_path: String,
+    /// Starting Renom again (or opening a folder with it) brings the window
+    /// already open to the front, showing that folder, rather than opening
+    /// a second window.
+    pub single_instance: bool,
 }
 
 impl Default for Settings {
@@ -74,6 +86,7 @@ impl Default for Settings {
             confirm_after: false,
             auto_select: false,
             log_path: String::new(),
+            single_instance: true,
         }
     }
 }
@@ -100,6 +113,7 @@ impl Settings {
                 Ok(k) => {
                     s.window = k.window;
                     s.maximized = k.maximized;
+                    s.single_instance = k.single_instance;
                 }
                 Err(e) => log::warn!("{}: {e}", path.display()),
             }
@@ -107,10 +121,11 @@ impl Settings {
         s
     }
 
-    /// Keeps the window's place for next time (and nothing else).
+    /// Keeps the window's place for next time (and whether one window is
+    /// allowed at a time; nothing else).
     pub fn save(&self) {
         let Some(dir) = config_dir() else { return };
-        let kept = Kept { window: self.window, maximized: self.maximized };
+        let kept = Kept { window: self.window, maximized: self.maximized, single_instance: self.single_instance };
         let result = std::fs::create_dir_all(&dir).and_then(|_| {
             let tmp = dir.join("window.json.tmp");
             std::fs::write(&tmp, serde_json::to_vec_pretty(&kept).unwrap_or_default())?;

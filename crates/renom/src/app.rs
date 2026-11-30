@@ -216,19 +216,7 @@ impl App {
             a.init_ui();
             // The folder: the one given, a file's own, the preset's, the
             // last one, or home.
-            let mut select: Vec<PathBuf> = vec![];
-            let mut folder = None;
-            for p in &start.paths {
-                let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
-                if p.is_dir() && folder.is_none() {
-                    folder = Some(p);
-                } else if p.exists() {
-                    if folder.is_none() {
-                        folder = p.parent().map(Path::to_path_buf);
-                    }
-                    select.push(p);
-                }
-            }
+            let (folder, select) = folder_and_selection(&start.paths);
             let folder = folder
                 .or_else(|| {
                     start.preset.as_ref().and_then(|p| renom_core::preset::load(p).ok()).and_then(|p| {
@@ -242,11 +230,7 @@ impl App {
                 })
                 .unwrap_or_else(home);
             a.go(&folder, false);
-            if !select.is_empty() {
-                let sel: Vec<bool> = a.files.iter().map(|f| select.contains(&f.path)).collect();
-                a.selected = sel;
-                a.refresh_now();
-            }
+            a.select_paths(&select);
         }
         // As big as it was last time, and maximised if it was.
         if let Some(p) = app.borrow().settings.window.filter(|p| p.width >= 600 && p.height >= 400 && p.width < 20000) {
@@ -514,6 +498,7 @@ impl App {
         g.set_confirm_before(s.confirm_before);
         g.set_confirm_after(s.confirm_after);
         g.set_auto_select(s.auto_select);
+        g.set_single_instance(s.single_instance);
         g.set_log_path(ss(&s.log_path));
         g.set_show_viewer(s.show_viewer);
         g.set_zoom(self.zoom());
@@ -536,6 +521,24 @@ impl App {
         });
         f.set_sort_desc(s.sort.descending);
         self.sync_menus();
+    }
+
+    /// Paths handed over by a later start (another `renom`, a file
+    /// manager): their folder, with the files among them selected.
+    pub fn open_paths(&mut self, paths: &[PathBuf]) {
+        let (folder, select) = folder_and_selection(paths);
+        if let Some(folder) = folder {
+            self.go(&folder, false);
+            self.select_paths(&select);
+        }
+    }
+
+    fn select_paths(&mut self, select: &[PathBuf]) {
+        if !select.is_empty() {
+            let sel: Vec<bool> = self.files.iter().map(|f| select.contains(&f.path)).collect();
+            self.selected = sel;
+            self.refresh_now();
+        }
     }
 
     pub fn shutdown_public(&mut self) {
@@ -1905,6 +1908,11 @@ impl App {
             "confirm-after" => s.confirm_after = v,
             "auto-select" => s.auto_select = v,
             "grid" => s.grid = v,
+            "single-instance" => {
+                s.single_instance = v;
+                // Read by the next start: kept at once.
+                s.save();
+            }
             _ => return,
         }
         self.sync_settings();
@@ -2382,4 +2390,23 @@ impl App {
         self.action(id);
         true
     }
+}
+
+/// The folder for paths given to open (the first folder among them, else
+/// the first file's own), and the files among them, to select.
+fn folder_and_selection(paths: &[PathBuf]) -> (Option<PathBuf>, Vec<PathBuf>) {
+    let mut select: Vec<PathBuf> = vec![];
+    let mut folder = None;
+    for p in paths {
+        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+        if p.is_dir() && folder.is_none() {
+            folder = Some(p);
+        } else if p.exists() {
+            if folder.is_none() {
+                folder = p.parent().map(Path::to_path_buf);
+            }
+            select.push(p);
+        }
+    }
+    (folder, select)
 }
