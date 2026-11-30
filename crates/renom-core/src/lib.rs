@@ -7,6 +7,7 @@ pub mod files;
 pub mod js;
 pub mod meta;
 pub mod preset;
+pub mod remote;
 pub mod rename;
 pub mod rules;
 pub mod tags;

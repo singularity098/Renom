@@ -15,7 +15,7 @@ use clap::Parser;
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
-    let args = match cli::Args::try_parse() {
+    let mut args = match cli::Args::try_parse() {
         Ok(a) => a,
         Err(e) => {
             // Help and the version go to stdout with status 0; mistakes to
@@ -24,6 +24,15 @@ fn main() {
             std::process::exit(if e.use_stderr() { 2 } else { 0 });
         }
     };
+    // Network addresses (smb://nas/photos) as folders, through kio-fuse;
+    // file:// addresses as paths.
+    match renom_core::remote::resolve_all(&args.paths) {
+        Ok(p) => args.paths = p,
+        Err(e) => {
+            eprintln!("renom: {e}");
+            std::process::exit(2);
+        }
+    }
     let code = if args.wants_cli() {
         match cli::run(&args) {
             Ok(code) => code,

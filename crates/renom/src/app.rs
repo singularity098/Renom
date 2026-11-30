@@ -3,6 +3,7 @@
 //! dialogs, and renaming (with undo).
 
 use renom_core::files::{self, FileInfo, SortKey};
+use renom_core::remote;
 use renom_core::rename::{self, Status};
 use renom_core::rules::{Counter, Env, NewName, Rules, Trace};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -38,12 +39,22 @@ fn ss(s: impl AsRef<str>) -> SharedString {
     s.as_ref().into()
 }
 
+/// A message's first letter in capitals.
+fn capitalised(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// A path as people read it: the home folder as ~.
+/// A path as people read it: the home folder as ~, a network folder as
+/// its address (smb://nas/photos rather than kio-fuse's folder for it).
 fn tilde(p: &Path) -> String {
+    if let Some(url) = remote::url_of(p) {
+        return url;
+    }
     let h = home();
     match p.strip_prefix(&h) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
@@ -95,7 +106,10 @@ struct Preview {
 }
 
 struct Node {
+    /// Empty for a network place not opened yet.
     path: PathBuf,
+    /// A network place's address (Dolphin's Places).
+    url: Option<String>,
     name: String,
     depth: i32,
     expanded: bool,
@@ -372,8 +386,8 @@ impl App {
         let t = ui.global::<Tree>();
         on!(app, t, on_toggle, |a, i: i32| a.tree_toggle(i as usize));
         on!(app, t, on_open, |a, i: i32| {
-            if let Some(n) = a.tree.get(i as usize) {
-                let p = n.path.clone();
+            if a.tree.get(i as usize).is_some() && a.tree_mount(i as usize) {
+                let p = a.tree[i as usize].path.clone();
                 if !a.tree[i as usize].expanded {
                     a.tree_toggle(i as usize);
                 }
@@ -395,12 +409,17 @@ impl App {
             });
         }
         on!(app, g, on_navigate, |a, path: SharedString| {
-            let p = rename::expand_home(path.trim());
-            if p.is_dir() {
-                a.go(&p, true);
-            } else {
-                a.toast(&format!("{} is not a folder", p.display()), true);
-                a.ui().global::<AppGlobal>().set_path_text(ss(tilde(&a.folder)));
+            let typed = path.trim();
+            match remote::resolve(typed) {
+                Ok(p) if p.is_dir() => a.go(&p, true),
+                Ok(_) => {
+                    a.toast(&format!("{typed} is not a folder"), true);
+                    a.ui().global::<AppGlobal>().set_path_text(ss(tilde(&a.folder)));
+                }
+                Err(e) => {
+                    a.toast(&capitalised(&e), true);
+                    a.ui().global::<AppGlobal>().set_path_text(ss(tilde(&a.folder)));
+                }
             }
         });
         on!(app, g, on_answer, |a, yes: bool| a.answer(yes));
@@ -1308,6 +1327,7 @@ impl App {
         self.tree = vec![
             Node {
                 path: h.clone(),
+                url: None,
                 name: "Home".into(),
                 depth: 0,
                 expanded: false,
@@ -1316,6 +1336,7 @@ impl App {
             },
             Node {
                 path: PathBuf::from("/"),
+                url: None,
                 name: "File system".into(),
                 depth: 0,
                 expanded: false,
@@ -1323,7 +1344,35 @@ impl App {
                 root: true,
             },
         ];
+        // The network places in Dolphin's Places panel, opened (through
+        // kio-fuse) when first used.
+        self.tree.extend(remote::places().into_iter().map(|p| Node {
+            path: PathBuf::new(),
+            url: Some(p.url),
+            name: p.name,
+            depth: 0,
+            expanded: false,
+            has_children: true,
+            root: true,
+        }));
         self.show_tree();
+    }
+
+    /// Opens a network place of the tree (once): true when it can be
+    /// listed.
+    fn tree_mount(&mut self, i: usize) -> bool {
+        let n = &self.tree[i];
+        let Some(url) = n.url.clone().filter(|_| n.path.as_os_str().is_empty()) else { return true };
+        match remote::mount(&url) {
+            Ok(p) => {
+                self.tree[i].path = p;
+                true
+            }
+            Err(e) => {
+                self.toast(&capitalised(&e), true);
+                false
+            }
+        }
     }
 
     fn subfolders(&self, dir: &Path) -> Vec<(PathBuf, String)> {
@@ -1342,7 +1391,7 @@ impl App {
     }
 
     fn tree_expand(&mut self, i: usize) {
-        if self.tree[i].expanded {
+        if self.tree[i].expanded || !self.tree_mount(i) {
             return;
         }
         let kids = self.subfolders(&self.tree[i].path);
@@ -1351,6 +1400,7 @@ impl App {
         self.tree[i].has_children = !kids.is_empty();
         let nodes = kids.into_iter().map(|(path, name)| Node {
             path,
+            url: None,
             name,
             depth,
             expanded: false,
@@ -1381,9 +1431,30 @@ impl App {
 
     /// Opens the tree down to `dir`.
     fn tree_reveal(&mut self, dir: &Path) {
-        let h = home();
-        let root = if dir.starts_with(&h) && h != Path::new("/") { 0 } else { 1 };
-        let root_idx = self.tree.iter().position(|n| n.root && n.path == if root == 0 { h.clone() } else { PathBuf::from("/") });
+        // A network place not opened yet that `dir` is in: open it now.
+        if let Some(url) = remote::url_of(dir) {
+            let inside = |place: &str| {
+                let place = place.trim_end_matches('/');
+                url == place || url.starts_with(&format!("{place}/"))
+            };
+            let unopened: Vec<usize> = (0..self.tree.len())
+                .filter(|&i| self.tree[i].path.as_os_str().is_empty() && self.tree[i].url.as_deref().is_some_and(inside))
+                .collect();
+            for i in unopened {
+                if let Ok(p) = remote::mount(self.tree[i].url.as_deref().unwrap_or_default()) {
+                    self.tree[i].path = p;
+                }
+            }
+        }
+        // The place `dir` is in (the deepest: a network place in /run, home
+        // in /). A network folder outside the places isn't shown under /.
+        let root_idx = (0..self.tree.len())
+            .filter(|&i| {
+                let n = &self.tree[i];
+                n.root && !n.path.as_os_str().is_empty() && dir.starts_with(&n.path)
+            })
+            .max_by_key(|&i| self.tree[i].path.components().count())
+            .filter(|&i| self.tree[i].url.is_some() || remote::root_of(dir).is_none());
         if let Some(mut at) = root_idx {
             let mut path = self.tree[at].path.clone();
             if let Ok(rest) = dir.strip_prefix(&path) {
@@ -1422,12 +1493,13 @@ impl App {
             .iter()
             .map(|n| TreeRow {
                 name: ss(&n.name),
-                path: ss(tilde(&n.path)),
+                path: ss(n.url.clone().unwrap_or_else(|| tilde(&n.path))),
                 depth: n.depth,
                 expanded: n.expanded,
                 has_children: n.has_children,
                 current: n.path == self.folder,
                 root: n.root,
+                network: n.url.is_some(),
             })
             .collect();
         self.tree_rows.set_vec(rows);
@@ -2259,7 +2331,8 @@ impl App {
                 }
             }
             "up" => {
-                if let Some(p) = self.folder.parent().map(Path::to_path_buf) {
+                // Not above a share, into kio-fuse's own folders.
+                if let Some(p) = self.folder.parent().map(Path::to_path_buf).filter(|p| !remote::is_above_share(p)) {
                     let was = self.folder.clone();
                     self.go(&p, true);
                     // The folder come from selected, as file managers do.

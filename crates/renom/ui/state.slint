@@ -31,6 +31,8 @@ export struct TreeRow {
     current: bool,
     // A place at the top (Home, the file system…), not a folder in a tree.
     root: bool,
+    // A network place (smb://…, from Dolphin's Places).
+    network: bool,
 }
 
 export struct MenuEntry {

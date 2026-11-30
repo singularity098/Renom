@@ -13,8 +13,8 @@ panel is also an option on the command line, for scripts.
 `renom` on its own opens the window (`renom ~/Pictures` opens it on that
 folder; `renom rules.json` with a preset).
 
-* **The folder tree** on the left (Home and the file system), and **the
-  file list** on the right: Name, **New Name** (a live preview), Size,
+* **The folder tree** on the left (Home, the file system and the network
+  places of Dolphin's Places panel), and **the file list** on the right: Name, **New Name** (a live preview), Size,
   Type, Modified (Created and Accessed in the Display menu). Only the
   **selected** entries are renamed, and only theirs show a new name: click,
   Ctrl+click, Shift+click, Ctrl+A. The column heads sort, and the files are
@@ -59,6 +59,15 @@ folder; `renom rules.json` with a preset).
   each time; rules or a preset given on the command line always open one.
 * **Undo** (Ctrl+Z) puts back the last renaming, from the window or the
   command line, timestamps and attributes included.
+* **Network folders**: a share Dolphin opens, Renom opens too, with the
+  passwords KDE has kept and nothing to set up. Type or paste its address
+  (`smb://nas/photos`, `sftp://me@server/srv`) in the path (Ctrl+J) or
+  give it on the command line, pick it from the tree, or open it with
+  Renom from Dolphin. This goes through
+  [kio-fuse](https://invent.kde.org/system/kio-fuse) (the `kio-fuse`
+  package), which shows KDE's network locations as folders. Reading tags,
+  EXIF and hashes reads whole files, which is slower over the network, and
+  servers may not keep every attribute and time Special (14) sets.
 
 Keys: Ctrl+R rename, Ctrl+P preview, Ctrl+Z undo, Ctrl+A/D/I select all,
 none, invert, F2 rename by hand, F5 refresh, F9 list only, Ctrl+F9 bigger
@@ -135,7 +144,8 @@ crates/
   renom-core/   no user interface: the rules and how they make new names
                 (rules.rs, text.rs, tags.rs), the listing and filters
                 (files.rs), EXIF, ID3 and hashes (meta.rs), JavaScript
-                (js.rs, Boa), renaming with undo (rename.rs), presets
+                (js.rs, Boa), renaming with undo (rename.rs), presets,
+                network folders through kio-fuse (remote.rs)
   renom/        the binary: the command line (cli.rs) and the Slint window
                 (ui/, app.rs)
 assets/         the icon, the logo and the Jost font

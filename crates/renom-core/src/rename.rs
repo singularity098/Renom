@@ -297,6 +297,56 @@ pub fn parse_delta(s: &str) -> Option<Duration> {
 pub struct UndoLog {
     pub when: String,
     pub steps: Vec<Step>,
+    /// The kio-fuse folder network paths were under (they move when
+    /// kio-fuse starts again, in a later session).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_root: Option<PathBuf>,
+}
+
+impl UndoLog {
+    fn paths(&self) -> Vec<&Path> {
+        self.steps
+            .iter()
+            .flat_map(|s| match s {
+                Step::Rename { from, to } => vec![from.as_path(), to.as_path()],
+                Step::Copy { to } => vec![to.as_path()],
+                Step::MakeDir { path } | Step::Mode { path, .. } | Step::Times { path, .. } => vec![path.as_path()],
+            })
+            .collect()
+    }
+
+    fn map_paths(&mut self, f: impl Fn(&mut PathBuf)) {
+        for s in &mut self.steps {
+            match s {
+                Step::Rename { from, to } => {
+                    f(from);
+                    f(to);
+                }
+                Step::Copy { to } => f(to),
+                Step::MakeDir { path } | Step::Mode { path, .. } | Step::Times { path, .. } => f(path),
+            }
+        }
+    }
+
+    /// The log with network paths where kio-fuse shows them now (it may
+    /// have started again under another folder since).
+    pub fn current(&self) -> Result<std::borrow::Cow<'_, UndoLog>, String> {
+        let Some(old) = &self.remote_root else { return Ok(std::borrow::Cow::Borrowed(self)) };
+        match crate::remote::rebase_root(old, &self.paths()) {
+            None => Ok(std::borrow::Cow::Borrowed(self)),
+            Some(Err(e)) => Err(e),
+            Some(Ok(new)) => {
+                let mut log = self.clone();
+                log.map_paths(|p| {
+                    if let Ok(rest) = p.strip_prefix(old) {
+                        *p = new.join(rest);
+                    }
+                });
+                log.remote_root = Some(new);
+                Ok(std::borrow::Cow::Owned(log))
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -331,7 +381,7 @@ pub fn execute(items: &[Item], rules: &Rules) -> Report {
     let mut report = Report {
         undo: UndoLog {
             when: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-            steps: vec![],
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -643,6 +693,10 @@ fn set_hidden(path: &Path, hidden: Tri, undo: &mut UndoLog) -> std::io::Result<P
 /// Undoes a renaming: each step reversed, last first. Returns what could
 /// not be undone.
 pub fn undo(log: &UndoLog) -> Vec<(PathBuf, String)> {
+    let log = match log.current() {
+        Ok(l) => l,
+        Err(e) => return vec![(log.remote_root.clone().unwrap_or_default(), e)],
+    };
     let mut failed = Vec::new();
     for step in log.steps.iter().rev() {
         let r: Result<(), (PathBuf, String)> = match step {
@@ -698,6 +752,7 @@ pub fn undo(log: &UndoLog) -> Vec<(PathBuf, String)> {
 
 /// A shell script that undoes the renaming (Create Undo Batch File).
 pub fn undo_script(log: &UndoLog) -> String {
+    let log = log.current().unwrap_or(std::borrow::Cow::Borrowed(log));
     let q = |p: &Path| format!("'{}'", p.to_string_lossy().replace('\'', r"'\''"));
     let mut out = format!(
         "#!/bin/sh\n# Undoes the renaming Renom did on {}.\nset -e\n",
@@ -732,9 +787,11 @@ pub fn state_dir() -> Option<PathBuf> {
 }
 
 pub fn save_undo(log: &UndoLog) -> std::io::Result<()> {
+    let mut log = log.clone();
+    log.remote_root = log.paths().into_iter().find_map(crate::remote::root_of);
     let dir = state_dir().ok_or_else(|| std::io::Error::other("no home folder"))?;
     std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("undo.json"), serde_json::to_vec_pretty(log)?)
+    std::fs::write(dir.join("undo.json"), serde_json::to_vec_pretty(&log)?)
 }
 
 pub fn load_undo() -> Option<UndoLog> {
@@ -936,6 +993,7 @@ mod tests {
         let log = UndoLog {
             when: "now".into(),
             steps: vec![Step::Rename { from: "/a/it's".into(), to: "/a/b".into() }],
+            ..Default::default()
         };
         assert!(undo_script(&log).contains(r"mv -n -- '/a/b' '/a/it'\''s'"));
     }
