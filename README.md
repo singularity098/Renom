@@ -8,6 +8,8 @@ It offers numbered panels that apply in a fixed order, natively on Linux, as
 one binary with nothing to install. Every
 panel is also an option on the command line, for scripts.
 
+![Renom's window: the folder tree, the file list with a live New Name column, and the fourteen panels below](assets/screenshot.webp)
+
 ## The window
 
 `renom` on its own opens the window (`renom ~/Pictures` opens it on that
@@ -42,13 +44,22 @@ folder; `renom rules.json` with a preset).
 | 14 | Special | Read-only, executable and hidden set or cleared; modified and accessed times set (current, fixed, created, taken) with a delta; character translations (`ß=s,s`, `41=066`); **JavaScript renaming** (`newName = name + "_" + counter`) |
 
 * **The menus**: Actions (rename, preview, undo, an undo script, select all,
-  none, invert, from the clipboard, copy the list, jump to a path, rename one
-  by hand with F2, rename pairs imported from a text file, Debug New Name,
-  reset, revert, presets), List (reposition, random order, show only those
-  renamed, take entries out of the list), Display (tree, picture viewer,
-  columns, sorting, zoom), Options (retain autonumber, prevent duplicates
+  none, invert, select from the clipboard, copy the selected, jump to a
+  path, rename one by hand with F2, refresh, rename pairs imported from a
+  text file, Debug New Name, reset, revert, presets, quit), List (move up,
+  down, to the top or bottom, swap two, random order, show only those
+  renamed, take entries out of the list, select everything listed),
+  Display (tree, picture viewer, bigger list, list only, columns, row
+  shading, natural sorting, renamed first, folders among the files, zoom,
+  fullscreen, Settings), Options (retain autonumber, prevent duplicates
   with a format such as `%name% (%count%)`, overwrite, `/` makes folders,
-  extensions as part of the name, logging) and Special.
+  extensions as part of the name, ask before and report after renaming, a
+  log file) and Special (editors for the character translations, the
+  JavaScript renaming and the filter condition).
+* **Settings** (the gear in the title bar, beside About and fullscreen):
+  twelve themes (Laser, Ember, Iris, Abyss, Phosphor, Synthwave, Gold Leaf,
+  Aurora, Blood Moon, Glacier, Graphite, Oxide), zoom, *Allow only one
+  instance*, asking and reporting, logging and the list's columns.
 * **Presets** (saved sets of rules) are JSON files: Ctrl+S,
   Ctrl+O. Every launch starts afresh: the panels and settings last only
   until Renom is closed (save a preset to keep rules). Only the window's
@@ -69,12 +80,15 @@ folder; `renom rules.json` with a preset).
   EXIF and hashes reads whole files, which is slower over the network, and
   servers may not keep every attribute and time Special (14) sets.
 
-Keys: Ctrl+R rename, Ctrl+P preview, Ctrl+Z undo, Ctrl+A/D/I select all,
-none, invert, F2 rename by hand, F5 refresh, F9 list only, Ctrl+F9 bigger
-list, F11 the tree, Ctrl+F11 fullscreen, Ctrl+T reset, Ctrl+E revert,
-Ctrl+J jump to a path, Backspace the folder above, Alt+Left/Right back and
-forward, Alt+Up/Down move the selected in the list, Ctrl+plus/minus/0 or Ctrl+mouse
-wheel zoom.
+Keys: Ctrl+R (or Ctrl+Enter) rename, Ctrl+P preview, Ctrl+Z undo, Ctrl+B
+undo script, Ctrl+A/D/I select all, none, invert, Ctrl+C copy the
+selected, F2 rename by hand, F5 refresh, Ctrl+F5 refresh the tree, F9 list
+only, Ctrl+F9 bigger list, F11 the tree, Ctrl+F11 fullscreen, Ctrl+T
+reset, Ctrl+E revert, Ctrl+J jump to a path, Ctrl+O/S/Shift+S open, save,
+save as a preset, Ctrl+L log to a file, Ctrl+Q quit, Backspace the folder
+above, Alt+Left/Right back and forward, Alt+Up/Down/Home/End move the
+selected in the list (Alt+Up with nothing selected: the folder above),
+Ctrl+plus/minus/0 or Ctrl+mouse wheel zoom.
 
 ## The command line
 
@@ -113,12 +127,15 @@ when everything can be (or was) renamed, 1 when some can't, 2 for a bad
 command line.
 
 The window's place is kept in `~/.config/renom/window.json`, the undo log
-in `~/.local/state/renom/undo.json` (`RENOM_HOME` overrides both).
+in `~/.local/state/renom/undo.json` (`RENOM_HOME` overrides both). On a
+Wayland desktop the window opens through XWayland; `RENOM_WAYLAND=1` asks
+for native Wayland.
 
 ## Downloads
 
 Every push builds `Renom-<version>-linux-x86_64.tar.gz` (on the
-repository's Actions tab): the `renom` binary, its icon and desktop entry.
+repository's Actions tab): the `renom` binary, its icon and desktop entry,
+this README and the licence.
 It needs glibc 2.35 or newer and fontconfig, which every desktop has; the
 window system's libraries are loaded when the window opens. A `v*` tag
 attaches it to a GitHub release.
@@ -146,9 +163,12 @@ crates/
                 (files.rs), EXIF, ID3 and hashes (meta.rs), JavaScript
                 (js.rs, Boa), renaming with undo (rename.rs), presets,
                 network folders through kio-fuse (remote.rs)
-  renom/        the binary: the command line (cli.rs) and the Slint window
-                (ui/, app.rs)
-assets/         the icon, the logo and the Jost font
+  renom/        the binary: the command line (cli.rs), the Slint window
+                (ui/, app.rs), the panels kept in step with the rules
+                (sync.rs), settings (settings.rs), one window at a time
+                (single.rs), the desktop entry and window system
+                (desktop.rs), the icons (icons.rs)
+assets/         the icon, the logo, the screenshot and the Jost font
 packaging/      the Linux desktop entry
 ```
 
