@@ -174,5 +174,18 @@ packaging/      the Linux desktop entry
 
 ## Licence
 
-GPL-3.0-or-later. The Jost font is under the SIL Open Font Licence
-(`assets/fonts/OFL.txt`).
+[MIT](LICENSE). The Jost font is under the SIL Open Font Licence
+(`assets/fonts/OFL.txt`). Slint is used under its Royalty-free licence.
+
+<a href="https://slint.dev"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg">
+  <img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg" alt="Made with Slint" width="130">
+</picture></a>
+
+<p align="center">
+  <sub>Renom is free software by</sub><br><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/lunar-magma/lunar-magma-dark.svg">
+    <img src="assets/lunar-magma/lunar-magma-light.svg" alt="Lunar Magma" width="200">
+  </picture>
+</p>

@@ -2387,6 +2387,12 @@ impl App {
                 }
             }
             "about" => g.set_about_shown(true),
+            "open-page" => {
+                let url = env!("CARGO_PKG_REPOSITORY");
+                if let Err(e) = std::process::Command::new("xdg-open").arg(url).spawn() {
+                    log::warn!("could not open {url}: {e}");
+                }
+            }
             "close-about" => {
                 g.set_about_shown(false);
                 ui.invoke_focus_list();

@@ -179,10 +179,38 @@ export component ListDialog inherits Modal {
     }
 }
 
+// The Lunar Magma logo in the theme's colours: the moon and "Magma" take its
+// paint, "Lunar" its text colour.
+export component LunarMagmaLogo inherits Rectangle {
+    width: 240px;
+    height: self.width * 139.7 / 332.6;
+    accessible-role: image;
+    accessible-label: "Lunar Magma";
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("../../../assets/lunar-magma/moon.svg");
+        colorize: @linear-gradient(180deg, Theme.paint-a 0%, Theme.paint-b 55%, Theme.paint-c 100%);
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("../../../assets/lunar-magma/lunar.svg");
+        colorize: Theme.text;
+    }
+    // (The word starts at 43 % of the picture's width.)
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("../../../assets/lunar-magma/magma.svg");
+        colorize: @linear-gradient(90deg, Theme.paint-a 43%, Theme.paint-b 72%, Theme.paint-c 100%);
+    }
+}
+
 export component AboutDialog inherits Modal {
     heading: "About Renom";
     card-width: 600px;
-    card-height: 470px;
+    card-height: 600px;
     close => { App.action("close-about"); }
     enter => { App.action("close-about"); }
     Image {
@@ -197,15 +225,35 @@ export component AboutDialog inherits Modal {
         font-weight: Theme.regular;
     }
     Text {
-        text: "A bulk file renamer for Linux: regular expressions, replacing, removing, case, numbering, dates, folder names, EXIF and MP3 tags, attributes and timestamps, and JavaScript, in a window or on the command line (renom --help).\n\nGPL-3.0-or-later. The Jost font is under the SIL Open Font Licence.";
+        text: "A bulk file renamer for Linux: regular expressions, replacing, removing, case, numbering, dates, folder names, EXIF and MP3 tags, attributes and timestamps, and JavaScript, in a window or on the command line (renom --help).";
         color: Theme.text-dim;
         font-size: Theme.font-small + 1px;
         wrap: word-wrap;
         horizontal-alignment: center;
+    }
+    Rectangle { height: 1px; background: Theme.border; }
+    Text {
+        text: "Free software by";
+        color: Theme.text-faint;
+        font-size: Theme.font-small;
+        horizontal-alignment: center;
+    }
+    HorizontalLayout {
+        alignment: center;
+        LunarMagmaLogo { }
+    }
+    Text {
+        text: "Under the MIT licence. Made with Slint; the Jost font is under the SIL Open Font Licence.";
+        color: Theme.text-dim;
+        font-size: Theme.font-small;
+        horizontal-alignment: center;
+        wrap: word-wrap;
         vertical-stretch: 1;
     }
     HorizontalLayout {
         alignment: center;
+        spacing: 10px;
+        BigButton { text: "Renom on GitHub"; clicked => { App.action("open-page"); } }
         BigButton { text: "OK"; primary: true; clicked => { App.action("close-about"); } }
     }
 }
