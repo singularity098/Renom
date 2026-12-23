@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::settings::{Settings, WindowPlace};
+use crate::update;
 use crate::{sync, App as AppGlobal, FileRow, Files, MainWindow, MenuEntry, PreviewRow, Theme, Tree, TreeRow, R};
 
 macro_rules! on {
@@ -170,6 +171,7 @@ pub struct App {
     clipboard: Option<arboard::Clipboard>,
     preview_timer: slint::Timer,
     toast_timer: slint::Timer,
+    update_timer: slint::Timer,
     fullscreen: bool,
     window_kept: bool,
     errors: usize,
@@ -219,6 +221,7 @@ impl App {
             clipboard: None,
             preview_timer: slint::Timer::default(),
             toast_timer: slint::Timer::default(),
+            update_timer: slint::Timer::default(),
             fullscreen: false,
             window_kept: false,
             errors: 0,
@@ -506,12 +509,82 @@ impl App {
             .unwrap_or(0);
         ui.global::<Theme>().set_index(theme as i32);
         let g = ui.global::<AppGlobal>();
-        g.set_version(ss(env!("CARGO_PKG_VERSION")));
+        g.set_version(ss(update::version_line(
+            env!("CARGO_PKG_VERSION"),
+            update::build(),
+            update::channel(),
+        )));
+        self.start_update_check(&g);
         g.set_split(self.settings.split.clamp(0.2, 0.85));
         g.set_show_tree(self.settings.show_tree);
         sync::write(&ui, &self.rules);
         self.sync_settings();
         self.init_tree();
+    }
+
+    /// The update check (see `update.rs`).
+    fn start_update_check(&mut self, g: &AppGlobal) {
+        let Some(dir) = crate::settings::config_dir() else {
+            return;
+        };
+        let watch = Rc::new(RefCell::new(update::Watch::new(
+            dir.join("update.json"),
+            "singularity098/renom",
+            "Renom",
+            env!("CARGO_PKG_VERSION"),
+        )));
+        let show = {
+            let ui = self.ui().as_weak();
+            let watch = watch.clone();
+            Rc::new(move || {
+                let Some(ui) = ui.upgrade() else { return };
+                let g = ui.global::<AppGlobal>();
+                let shown = watch.borrow_mut().shown();
+                g.set_update_check(shown.check);
+                g.set_update_channel(i32::from(shown.dev));
+                g.set_update_notice(ss(shown.notice));
+            })
+        };
+        g.on_set_update_check({
+            let (watch, show) = (watch.clone(), show.clone());
+            move |on| {
+                watch.borrow_mut().set_enabled(on);
+                show();
+            }
+        });
+        g.on_set_update_channel({
+            let (watch, show) = (watch.clone(), show.clone());
+            move |i| {
+                watch.borrow_mut().set_dev(i == 1);
+                show();
+            }
+        });
+        g.on_open_update({
+            let watch = watch.clone();
+            move || {
+                let url = watch.borrow().page_url();
+                if let Err(e) = std::process::Command::new("xdg-open").arg(&url).spawn() {
+                    log::warn!("could not open {url}: {e}");
+                }
+            }
+        });
+        g.on_dismiss_update({
+            let (watch, show) = (watch.clone(), show.clone());
+            move || {
+                watch.borrow_mut().dismiss();
+                show();
+            }
+        });
+        show();
+        self.update_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(5),
+            move || {
+                if watch.borrow_mut().tick() {
+                    show();
+                }
+            },
+        );
     }
 
     fn sync_settings(&self) {

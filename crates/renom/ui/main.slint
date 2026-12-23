@@ -555,6 +555,28 @@ export component MainWindow inherits Window {
     }
     if Menus.open >= 0 && !root.fullscreen: MenuLayer { width: root.width; height: root.height; }
 
+    // A newer build is out (the toast covers it for a moment).
+    if App.update-notice != "" && root.toast == "": Rectangle {
+        width: update-row.preferred-width;
+        height: update-row.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 48px;
+        border-radius: 10px;
+        background: Theme.popup;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #000000a0;
+        update-row := HorizontalLayout {
+            padding: 6px;
+            padding-left: 16px;
+            spacing: 8px;
+            Text { text: App.update-notice; color: Theme.text; vertical-alignment: center; }
+            BigButton { text: "Open"; clicked => { App.open-update(); } }
+            IconButton { icon: Icons.close; tip: "Hide until there's an even newer build"; clicked => { App.dismiss-update(); } }
+        }
+    }
+
     if root.toast != "": Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - root.bottom-height - self.height - 14px;

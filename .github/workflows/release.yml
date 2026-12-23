@@ -1,8 +1,8 @@
 name: Linux
 
 # Builds the Linux package (x86_64 .tar.gz) on every push, kept as a
-# workflow artifact on the run's page; a v* tag also attaches it to the
-# GitHub release.
+# workflow artifact on the run's page. Once the tests pass, main replaces the
+# files of the rolling "dev" pre-release and a v* tag makes a release.
 
 on:
   push:
@@ -11,9 +11,17 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# Which build this is: the run number, and release for a v* tag, else dev.
+env:
+  APP_BUILD: ${{ github.run_number }}
+  APP_CHANNEL: ${{ github.ref_type == 'tag' && 'release' || 'dev' }}
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   build:
     # The oldest supported runner, so the binary runs on older distributions
     # too (glibc is linked dynamically: 2.35 or newer).
@@ -61,9 +69,38 @@ jobs:
         with:
           name: ${{ steps.package.outputs.name }}
           path: dist/${{ steps.package.outputs.name }}/
-      - name: Release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+
+  # Only publishes what was built above (.github/scripts/publish-release.sh).
+  publish:
+    needs: [test, build]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/${{ steps.package.outputs.name }}.tar.gz
-          generate_release_notes: true
+          path: artifacts
+      - name: Pack
+        # The artifact holds the package's folder, without its executable bit
+        run: |
+          mkdir dist
+          for dir in artifacts/Renom-*; do
+            name="$(basename "$dir")"
+            chmod +x "$dir/renom"
+            tar -C artifacts -czf "dist/$name.tar.gz" "$name"
+          done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_NAME: Renom
+          APP_NOTES: Extract the tar.gz and run renom.
+        run: |
+          APP_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          export APP_VERSION
+          .github/scripts/publish-release.sh "Linux (x86_64)=dist/*.tar.gz"

@@ -133,12 +133,22 @@ for native Wayland.
 
 ## Downloads
 
+No GitHub account needed:
+
+- [Latest release](https://github.com/singularity098/renom/releases/latest)
+- [Development build](https://github.com/singularity098/renom/releases/tag/dev): the newest code, less tested
+
+Once a day Renom looks whether there's a newer build and shows a notice that
+opens its release page; turn that off or pick development builds in Settings,
+under Updates (these choices are kept, unlike the other settings). It never
+downloads or installs anything.
+
 Every push builds `Renom-<version>-linux-x86_64.tar.gz` (on the
 repository's Actions tab): the `renom` binary, its icon and desktop entry,
 this README and the licence.
 It needs glibc 2.35 or newer and fontconfig, which every desktop has; the
-window system's libraries are loaded when the window opens. A `v*` tag
-attaches it to a GitHub release.
+window system's libraries are loaded when the window opens. A passing build of
+main replaces the `dev` pre-release, and a `v*` tag makes a release.
 
 ## Building
 

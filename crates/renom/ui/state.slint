@@ -277,6 +277,14 @@ export global App {
     in property <string> version;
 
     callback action(string);
+    // The update check: its settings, and a newer build's notice ("" = none).
+    in property <bool> update-check;
+    in property <int> update-channel;
+    in property <string> update-notice;
+    callback set-update-check(bool);
+    callback set-update-channel(int);
+    callback open-update();
+    callback dismiss-update();
     // A key the focused field didn't take: (text, ctrl, shift, alt) →
     // whether it did something.
     callback key(string, bool, bool, bool) -> bool;

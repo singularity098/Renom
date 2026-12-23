@@ -8,6 +8,7 @@ mod icons;
 mod settings;
 mod single;
 mod sync;
+mod update;
 
 slint::include_modules!();
 
