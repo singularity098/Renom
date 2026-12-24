@@ -113,7 +113,9 @@ export component IconButton inherits Rectangle {
 
 // An on/off switch (Settings).
 export component Toggle inherits Rectangle {
-    in-out property <bool> checked;
+    // Changed by whoever hears `toggled`: setting it here would cut it off
+    // from what it shows, which the menus change as well.
+    in property <bool> checked;
     in property <bool> enabled: true;
     in property <string> tip;
     callback toggled(bool);
@@ -140,8 +142,7 @@ export component Toggle inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
+            root.toggled(!root.checked);
         }
     }
     Tip { text: root.tip; hover: touch.has-hover; pressed: touch.pressed; }
@@ -190,8 +191,10 @@ export component SectionTitle inherits Text {
 export component SettingRow inherits Rectangle {
     in property <string> label;
     in property <string> detail;
-    min-height: 44px;
-    HorizontalLayout {
+    // Taller where the text takes more lines.
+    min-height: max(44px, row.min-height);
+    preferred-height: self.min-height;
+    row := HorizontalLayout {
         spacing: Theme.pad;
         VerticalLayout {
             alignment: center;
