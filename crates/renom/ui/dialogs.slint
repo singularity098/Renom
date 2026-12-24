@@ -80,9 +80,15 @@ export component NoteDialog inherits Modal {
     card-width: 600px;
     close => { App.action("close-note"); }
     enter => { App.action("close-note"); }
-    ScrollView {
+    sv := ScrollView {
         vertical-stretch: 1;
-        Text {
+        viewport-width: self.visible-width;
+        viewport-height: note.preferred-height;
+        note := Text {
+            x: 0;
+            y: 0;
+            // (The scroll bar beside it.)
+            width: sv.visible-width - 14px;
             text: App.note-text;
             color: Theme.text;
             wrap: word-wrap;

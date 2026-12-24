@@ -69,7 +69,9 @@ folder; `renom rules.json` with a preset).
   to the front. Turn off *Allow only one instance* in Settings for a window
   each time; rules or a preset given on the command line always open one.
 * **Undo** (Ctrl+Z) puts back the last renaming, from the window or the
-  command line, timestamps and attributes included.
+  command line, timestamps and attributes included. Files copied are
+  deleted again, except a copy that has changed since, or whose original
+  is gone.
 * **Network folders**: a share Dolphin opens, Renom opens too, with the
   passwords KDE has kept and nothing to set up. Type or paste its address
   (`smb://nas/photos`, `sftp://me@server/srv`) in the path (Ctrl+J) or
@@ -170,7 +172,7 @@ builds with femtovg instead.
 crates/
   renom-core/   no user interface: the rules and how they make new names
                 (rules.rs, text.rs, tags.rs), the listing and filters
-                (files.rs), EXIF, ID3 and hashes (meta.rs), JavaScript
+                (files.rs), EXIF, ID3 and hashes (meta.rs, id3v2.rs), JavaScript
                 (js.rs, Boa), renaming with undo (rename.rs), presets,
                 network folders through kio-fuse (remote.rs)
   renom/        the binary: the command line (cli.rs), the Slint window

@@ -5,7 +5,7 @@
 
 use chrono::{Duration, NaiveDateTime};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
 
 use crate::files::FileInfo;
@@ -426,7 +426,9 @@ impl UndoLog {
             .iter()
             .flat_map(|s| match s {
                 Step::Rename { from, to } => vec![from.as_path(), to.as_path()],
-                Step::Copy { to } => vec![to.as_path()],
+                Step::Copy { to, source } => {
+                    std::iter::once(to.as_path()).chain(source.as_ref().map(|s| s.from.as_path())).collect()
+                }
                 Step::MakeDir { path } | Step::Mode { path, .. } | Step::Times { path, .. } => vec![path.as_path()],
             })
             .collect()
@@ -439,7 +441,12 @@ impl UndoLog {
                     f(from);
                     f(to);
                 }
-                Step::Copy { to } => f(to),
+                Step::Copy { to, source } => {
+                    f(to);
+                    if let Some(s) = source {
+                        f(&mut s.from);
+                    }
+                }
                 Step::MakeDir { path } | Step::Mode { path, .. } | Step::Times { path, .. } => f(path),
             }
         }
@@ -478,6 +485,9 @@ pub enum Step {
     Copy {
         #[serde(with = "path_text")]
         to: PathBuf,
+        /// Missing in the logs of older builds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<Source>,
     },
     MakeDir {
         #[serde(with = "path_text")]
@@ -499,6 +509,16 @@ pub enum Step {
         #[serde(default)]
         accessed_ns: u32,
     },
+}
+
+/// Where a copy came from and how the renaming left it: undoing deletes the
+/// copy only if nothing is lost with it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    #[serde(with = "path_text")]
+    pub from: PathBuf,
+    /// See `seal`.
+    pub seal: String,
 }
 
 /// A path in the log: text, or its bytes for a name that isn't Unicode
@@ -661,7 +681,8 @@ pub fn execute(items: &[Item], rules: &Rules) -> Report {
         if copy {
             match put(&item.from, &item.to, true, rules, &batch, &mut report.undo) {
                 Ok(()) => {
-                    report.undo.steps.push(Step::Copy { to: item.to.clone() });
+                    let source = Source { from: item.from.clone(), seal: String::new() };
+                    report.undo.steps.push(Step::Copy { to: item.to.clone(), source: Some(source) });
                     report.moved.insert(item.from.clone(), item.to.clone());
                     report.renamed += 1;
                 }
@@ -759,6 +780,12 @@ pub fn execute(items: &[Item], rules: &Rules) -> Report {
             }
         }
         report.changed = changed.len();
+    }
+    // The copies as they are now, to tell later if they were worked on.
+    for (i, at) in Copies::of(&report.undo.steps).at {
+        if let Step::Copy { source: Some(s), .. } = &mut report.undo.steps[i] {
+            s.seal = seal(&at).unwrap_or_default();
+        }
     }
     if !copy {
         for item in items {
@@ -1035,8 +1062,133 @@ fn set_hidden(path: &Path, hidden: Tri, undo: &mut UndoLog) -> std::io::Result<P
     Ok(to)
 }
 
+/// The copies a log tells of: where each is by the end (hiding renames
+/// it), and which later steps were done to it.
+#[derive(Default)]
+struct Copies {
+    /// By the copy's step.
+    at: BTreeMap<usize, PathBuf>,
+    /// By the later step, the copy's.
+    of: HashMap<usize, usize>,
+}
+
+impl Copies {
+    fn of(steps: &[Step]) -> Self {
+        let mut copies = Self::default();
+        let mut here: HashMap<&Path, usize> = HashMap::new();
+        for (i, step) in steps.iter().enumerate() {
+            let copy = match step {
+                Step::Copy { to, .. } => {
+                    here.insert(to, i);
+                    continue;
+                }
+                Step::Rename { from, to } => here.remove(from.as_path()).inspect(|&c| {
+                    here.insert(to, c);
+                }),
+                Step::Mode { path, .. } | Step::Times { path, .. } => here.get(path.as_path()).copied(),
+                Step::MakeDir { .. } => None,
+            };
+            if let Some(c) = copy {
+                copies.of.insert(i, c);
+            }
+        }
+        copies.at = here.into_iter().map(|(p, i)| (i, p.to_path_buf())).collect();
+        copies
+    }
+}
+
+/// A file as it is now, or a folder with all that is in it: names, sizes and
+/// modification times, as a hash.
+fn seal(path: &Path) -> std::io::Result<String> {
+    use sha1::{Digest, Sha1};
+    fn add(h: &mut Sha1, path: &Path) -> std::io::Result<()> {
+        let md = std::fs::symlink_metadata(path)?;
+        if md.is_dir() {
+            let mut names = std::fs::read_dir(path)?.map(|e| Ok(e?.file_name())).collect::<std::io::Result<Vec<_>>>()?;
+            names.sort();
+            h.update(b"(");
+            for n in names {
+                h.update(n.as_encoded_bytes());
+                h.update(b"/");
+                add(h, &path.join(n))?;
+            }
+            h.update(b")");
+            return Ok(());
+        }
+        let m = filetime::FileTime::from_last_modification_time(&md);
+        h.update(format!("{} {}.{:09} ", md.len(), m.unix_seconds(), m.nanoseconds()));
+        if md.is_symlink() {
+            h.update(std::fs::read_link(path)?.as_os_str().as_encoded_bytes());
+        }
+        Ok(())
+    }
+    let mut h = Sha1::new();
+    add(&mut h, path)?;
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Why undoing must leave a copy alone, if it must: it holds something
+/// that is nowhere else.
+fn why_keep(copy: &Path, source: Option<&Source>) -> Option<String> {
+    // (Nothing there: its step will say so.)
+    std::fs::symlink_metadata(copy).ok()?;
+    let Some(s) = source else {
+        return Some("kept, as there is no telling whether it has changed since it was copied".into());
+    };
+    if seal(copy).is_ok_and(|now| now == s.seal) {
+        let all = within(copy, &s.from, &|_, _| Ok(true)).unwrap_or(false);
+        return (!all).then(|| format!("kept, as what it was copied from is gone ({})", s.from.display()));
+    }
+    // Only touched, or on a file system that rounds the times?
+    let same = within(copy, &s.from, &same_contents).unwrap_or(false);
+    (!same).then(|| "kept, as it has changed since it was copied".into())
+}
+
+/// Whether all that is in `copy` is in `from` too, by name and kind, each
+/// file as `same` has it.
+fn within(copy: &Path, from: &Path, same: &dyn Fn(&Path, &Path) -> std::io::Result<bool>) -> std::io::Result<bool> {
+    let (a, b) = (std::fs::symlink_metadata(copy)?.file_type(), std::fs::symlink_metadata(from)?.file_type());
+    if a != b {
+        return Ok(false);
+    }
+    if a.is_symlink() {
+        return Ok(std::fs::read_link(copy)? == std::fs::read_link(from)?);
+    }
+    if !a.is_dir() {
+        return same(copy, from);
+    }
+    for e in std::fs::read_dir(copy)? {
+        let name = e?.file_name();
+        if !within(&copy.join(&name), &from.join(&name), same)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::io::Read;
+    let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    loop {
+        x.clear();
+        y.clear();
+        a.by_ref().take(1 << 20).read_to_end(&mut x)?;
+        b.by_ref().take(1 << 20).read_to_end(&mut y)?;
+        if x != y {
+            return Ok(false);
+        }
+        if x.is_empty() {
+            return Ok(true);
+        }
+    }
+}
+
 /// Undoes a renaming: each step reversed, last first. Returns what could
-/// not be undone.
+/// not be undone, and the copies kept as they have been worked on since.
 pub fn undo(log: &UndoLog) -> Vec<(PathBuf, String)> {
     undo_steps(log).0
 }
@@ -1066,7 +1218,21 @@ fn undo_steps(log: &UndoLog) -> (Vec<(PathBuf, String)>, UndoLog) {
     // The files at a place a step just undone put them, by that step: of a
     // file that went by a temporary name, both steps are undone or neither.
     let mut back_at: HashMap<&Path, usize> = HashMap::new();
+    // Before any step is undone: setting a time back would hide a change.
+    let copies = Copies::of(&log.steps);
+    let mut keep: HashSet<usize> = HashSet::new();
+    for (&i, at) in &copies.at {
+        let Step::Copy { source, .. } = &log.steps[i] else { continue };
+        if let Some(why) = why_keep(at, source.as_ref()) {
+            keep.insert(i);
+            failed.push((at.clone(), why));
+        }
+    }
     for (idx, step) in log.steps.iter().enumerate().rev() {
+        // A copy that is kept stays just as it is, and is done with.
+        if keep.contains(copies.of.get(&idx).unwrap_or(&idx)) {
+            continue;
+        }
         let r: Result<(), (PathBuf, String)> = match step {
             Step::Rename { from, to } => match move_any(to, from) {
                 Ok(()) => {
@@ -1087,7 +1253,7 @@ fn undo_steps(log: &UndoLog) -> (Vec<(PathBuf, String)>, UndoLog) {
                     Err((at.clone(), e.to_string()))
                 }
             },
-            Step::Copy { to } => {
+            Step::Copy { to, .. } => {
                 let r = match std::fs::symlink_metadata(to) {
                     Ok(md) if md.is_dir() => std::fs::remove_dir_all(to),
                     Ok(_) => std::fs::remove_file(to),
@@ -1173,21 +1339,43 @@ pub fn undo_script(log: &UndoLog) -> String {
         // touch reads -1.5 as a second and a half before 1970, not after -1.
         if secs < 0 || ns == 0 { format!("@{secs}") } else { format!("@{secs}.{ns:09}") }
     };
-    for step in log.steps.iter().rev() {
-        match step {
-            Step::Rename { from, to } => out += &format!("mv -n -- {} {}\n", q(to), q(from)),
-            Step::Copy { to } => out += &format!("rm -r -- {}\n", q(to)),
-            Step::MakeDir { path } => out += &format!("rmdir -- {} || true\n", q(path)),
-            Step::Mode { path, old } => out += &format!("chmod {:o} -- {}\n", old, q(path)),
-            Step::Times { path, modified, accessed, modified_ns, accessed_ns } => {
-                if let Some(m) = modified {
-                    out += &format!("touch -h -m -d {} -- {}\n", stamp(*m, *modified_ns), q(path));
-                }
-                if let Some(a) = accessed {
-                    out += &format!("touch -h -a -d {} -- {}\n", stamp(*a, *accessed_ns), q(path));
-                }
-            }
+    let line = |step: &Step| match step {
+        Step::Rename { from, to } => format!("mv -n -- {} {}\n", q(to), q(from)),
+        Step::Copy { to, .. } => format!("rm -r -- {}\n", q(to)),
+        Step::MakeDir { path } => format!("rmdir -- {} 2>/dev/null || true\n", q(path)),
+        Step::Mode { path, old } => format!("chmod {:o} -- {}\n", old, q(path)),
+        Step::Times { path, modified, accessed, modified_ns, accessed_ns } => {
+            let touch = |which: &str, secs: &Option<i64>, ns: u32| {
+                secs.map(|s| format!("touch -h {which} -d {} -- {}\n", stamp(s, ns), q(path))).unwrap_or_default()
+            };
+            touch("-m", modified, *modified_ns) + &touch("-a", accessed, *accessed_ns)
         }
+    };
+    let copies = Copies::of(&log.steps);
+    let mut done_to: HashMap<usize, String> = HashMap::new();
+    for (i, step) in log.steps.iter().enumerate().rev() {
+        if let Some(&copy) = copies.of.get(&i) {
+            *done_to.entry(copy).or_default() += &line(step);
+            continue;
+        }
+        let Step::Copy { to, source } = step else {
+            out += &line(step);
+            continue;
+        };
+        // A copy goes only while it is the same as what it was made from.
+        let at = q(copies.at.get(&i).unwrap_or(to));
+        let (same, why) = match source {
+            Some(s) => (
+                format!("[ -L {at} ] || diff -r -- {} {at} >/dev/null 2>&1", q(&s.from)),
+                "it differs from what it was copied from",
+            ),
+            None => ("false".into(), "there is no telling whether it has changed since it was copied"),
+        };
+        out += &format!(
+            "if {same}; then\n{}{}else\n  printf '%s: kept, as {why}\\n' {at}\nfi\n",
+            done_to.remove(&i).unwrap_or_default(),
+            line(step),
+        );
     }
     out
 }
@@ -1722,6 +1910,87 @@ mod tests {
         let (items, _) = run(d.path(), &["a", "b"], &r);
         assert!(matches!(&items[0].status, Status::Invalid(why) if why.contains("nothere")), "{:?}", items[0]);
         assert_eq!(listing(d.path()), ["a", "xb"]);
+    }
+
+    /// Undoing a copy, by Renom or by its script, takes away only what is
+    /// still somewhere else.
+    #[cfg(unix)]
+    #[test]
+    fn undoing_a_copy_loses_no_work() {
+        let names = ["same", "edited", "touched", "orphan", "link", "dir", "added", "emptied"];
+        let left = ["added", "added/f", "added/mine", "edited", "emptied", "emptied/f", "orphan"];
+        for (script, special) in [(false, false), (false, true), (true, false), (true, true)] {
+            let d = setup(&names[..4]);
+            let (here, new) = (d.path(), d.path().join("new"));
+            std::os::unix::fs::symlink("nowhere", here.join("link")).unwrap();
+            for n in &names[5..] {
+                std::fs::create_dir(here.join(n)).unwrap();
+                std::fs::write(here.join(n).join("f"), n).unwrap();
+            }
+            let mut r = Rules::default();
+            r.location.mode = LocationMode::Copy;
+            r.location.path = new.to_string_lossy().into_owned();
+            if special {
+                // Undoing these first would hide that a copy was edited.
+                r.special.modified = Stamp { mode: StampMode::Fixed, value: "2020-01-02 03:04:05".into(), ..Default::default() };
+                r.special.read_only = Tri::Set;
+                r.special.hidden = Tri::Set;
+            }
+            let (_, rep) = run(here, &names, &r);
+            assert!(rep.ok(), "{:?}", rep.failed);
+            // The log as it is kept.
+            let log: UndoLog = serde_json::from_slice(&serde_json::to_vec(&rep.undo).unwrap()).unwrap();
+            assert_eq!(log, rep.undo);
+
+            let at = |n: &str| new.join(if special { format!(".{n}") } else { n.into() });
+            use std::os::unix::fs::PermissionsExt;
+            for n in &names[5..] {
+                std::fs::set_permissions(at(n), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            for n in ["edited", "touched"] {
+                std::fs::remove_file(at(n)).unwrap();
+            }
+            std::fs::write(at("edited"), "EDITED").unwrap();
+            std::fs::write(at("touched"), "touched").unwrap();
+            std::fs::remove_file(here.join("orphan")).unwrap();
+            std::fs::write(at("added").join("mine"), "mine").unwrap();
+            std::fs::remove_file(here.join("emptied/f")).unwrap();
+            let edited = std::fs::metadata(at("edited")).unwrap().modified().unwrap();
+
+            if script {
+                let out = std::process::Command::new("sh").arg("-c").arg(undo_script(&log)).output().unwrap();
+                assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+                assert_eq!(String::from_utf8_lossy(&out.stdout).matches(": kept, as").count(), 4, "{out:?}");
+            } else {
+                let (failed, rest) = undo_steps(&log);
+                let mut kept: Vec<_> = failed.iter().map(|(p, _)| p.clone()).collect();
+                kept.sort();
+                assert_eq!(kept, ["added", "edited", "emptied", "orphan"].map(at));
+                assert!(failed.iter().all(|(_, why)| why.starts_with("kept, as")), "{failed:?}");
+                assert!(rest.steps.is_empty(), "{:?}", rest.steps);
+            }
+            let mut there: Vec<PathBuf> = contents(&new).into_keys().collect();
+            there.sort();
+            let want = left.map(|p| match p.split_once('/') {
+                Some((dir, f)) => at(dir).join(f),
+                None => at(p),
+            });
+            assert_eq!(there, want, "script: {script}, special: {special}");
+            assert_eq!(std::fs::read(at("edited")).unwrap(), b"EDITED");
+            assert_eq!(std::fs::metadata(at("edited")).unwrap().modified().unwrap(), edited);
+        }
+    }
+
+    /// A log of an older build doesn't say what a copy was made from.
+    #[test]
+    fn a_copy_of_an_older_log_is_kept() {
+        let d = setup(&["a"]);
+        let a = d.path().join("a");
+        let json = serde_json::json!({ "when": "", "steps": [{ "op": "copy", "to": a }] });
+        let log: UndoLog = serde_json::from_value(json).unwrap();
+        assert_eq!(undo(&log).len(), 1);
+        assert!(undo_script(&log).starts_with("#!/bin/sh") && undo_script(&log).contains("if false; then"));
+        assert!(a.exists());
     }
 
     /// Every file below `dir`, by its path, with what is in it.

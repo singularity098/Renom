@@ -2711,7 +2711,7 @@ fn folders_change(log: &rename::UndoLog) -> bool {
     log.steps.iter().any(|s| match s {
         rename::Step::Rename { from, to } => to.is_dir() || from.is_dir(),
         rename::Step::MakeDir { .. } => true,
-        rename::Step::Copy { to } => to.is_dir(),
+        rename::Step::Copy { to, .. } => to.is_dir(),
         _ => false,
     })
 }
