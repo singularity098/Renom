@@ -1,5 +1,5 @@
-//! What a file says about itself: a photo's EXIF tags, an MP3's ID3 (version
-//! 1) tags, and the file's hashes.
+//! What a file says about itself: a photo's EXIF tags, an MP3's ID3 tags
+//! (version 2, see `id3v2.rs`, and version 1), and the file's hashes.
 
 use chrono::NaiveDateTime;
 use std::collections::BTreeMap;
@@ -26,7 +26,22 @@ pub struct Id3 {
     pub album: String,
     pub year: String,
     pub comment: String,
-    pub track: Option<u8>,
+    pub track: Option<u32>,
+}
+
+impl Id3 {
+    /// These, with what they lack from `other`.
+    fn or(self, other: Id3) -> Id3 {
+        let text = |a: String, b: String| if a.is_empty() { b } else { a };
+        Id3 {
+            title: text(self.title, other.title),
+            artist: text(self.artist, other.artist),
+            album: text(self.album, other.album),
+            year: text(self.year, other.year),
+            comment: text(self.comment, other.comment),
+            track: self.track.or(other.track),
+        }
+    }
 }
 
 impl Meta {
@@ -59,7 +74,11 @@ pub fn read(path: &Path) -> Meta {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     if ext == "mp3" {
-        meta.id3 = read_id3v1(path);
+        // Version 1 cuts texts at 30 characters: only for what 2 lacks.
+        meta.id3 = match (crate::id3v2::read(path), read_id3v1(path)) {
+            (Some(a), Some(b)) => Some(a.or(b)),
+            (a, b) => a.or(b),
+        };
     }
     if matches!(
         ext.as_str(),
@@ -144,7 +163,7 @@ pub fn parse_id3v1(tag: &[u8; 128]) -> Option<Id3> {
         let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
         b[..end].iter().map(|&c| c as char).collect::<String>().trim().to_string()
     };
-    let track = (tag[125] == 0 && tag[126] != 0).then_some(tag[126]);
+    let track = (tag[125] == 0 && tag[126] != 0).then_some(u32::from(tag[126]));
     Some(Id3 {
         title: text(&tag[3..33]),
         artist: text(&tag[33..63]),
@@ -215,6 +234,31 @@ mod tests {
         assert_eq!(t.track, Some(7));
         tag[0] = b'X';
         assert!(parse_id3v1(&tag).is_none());
+    }
+
+    #[test]
+    fn id3v2_first_then_v1() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.MP3");
+        let mut v1 = [0u8; 128];
+        v1[..3].copy_from_slice(b"TAG");
+        v1[3..33].copy_from_slice(b"A title that is cut at thirty ");
+        v1[63..68].copy_from_slice(b"Album");
+        v1[126] = 7;
+        let title = b"\0A title that is cut at thirty characters";
+        let mut v2 = b"ID3\x03\0\0\0\0\0".to_vec();
+        v2.push(10 + title.len() as u8);
+        v2.extend(b"TIT2\0\0\0");
+        v2.extend([title.len() as u8, 0, 0]);
+        v2.extend(title);
+        std::fs::write(&p, [&v2[..], &[0; 500], &v1].concat()).unwrap();
+        let t = read(&p).id3.unwrap();
+        assert_eq!(t.title, "A title that is cut at thirty characters");
+        assert_eq!((&*t.album, t.track), ("Album", Some(7)));
+        std::fs::write(&p, &v2).unwrap();
+        assert_eq!(read(&p).id3.unwrap().album, "");
+        std::fs::write(&p, v1).unwrap();
+        assert_eq!(read(&p).id3.unwrap().album, "Album");
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! filtered, and renaming them with undo.
 
 pub mod files;
+mod id3v2;
 #[cfg(feature = "js")]
 pub mod js;
 pub mod meta;

@@ -3,7 +3,7 @@
 //!
 //! * `%ma` `%mo` `%a` `%e` `%f` `%xb` `%c`: the camera's make and model, the
 //!   aperture, exposure, focal length, exposure bias and comments (EXIF);
-//! * `%r` `%l` `%t` `%k`: an MP3's artist, album, title and track (ID3);
+//! * `%r` `%l` `%t` `%k`: an MP3's artist, album, title and track (ID3, version 1 or 2);
 //! * `%z`: the size in bytes;
 //! * `<removed>`: what Remove (5) took out; `<clip>`: the clipboard;
 //! * `<(hash:md5)>` (crc32, md5, sha1, sha256), `<(exif:Model)>` (any EXIF
