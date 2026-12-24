@@ -12,11 +12,9 @@ mod update;
 
 slint::include_modules!();
 
-use clap::Parser;
-
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
-    let mut args = match cli::Args::try_parse() {
+    let mut args = match cli::Args::read(std::env::args_os()) {
         Ok(a) => a,
         Err(e) => {
             // Help and the version go to stdout with status 0; mistakes to
@@ -35,6 +33,13 @@ fn main() {
         }
     }
     let code = if args.wants_cli() {
+        // `renom … | head`: end quietly when nobody reads on, as other
+        // commands do (Rust otherwise panics).
+        #[cfg(unix)]
+        // SAFETY: the default handling, which runs no code of ours.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
         match cli::run(&args) {
             Ok(code) => code,
             Err(e) => {

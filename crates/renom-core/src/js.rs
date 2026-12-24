@@ -17,7 +17,7 @@ use boa_engine::{
     js_string, property::Attribute, Context, JsArgs, JsError, JsNativeError, JsResult, JsValue,
     NativeFunction, Script as JsScript, Source,
 };
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::files::FileInfo;
 
@@ -75,7 +75,14 @@ var setenv = function (k, v) { return setEnv(k, v); };
 pub struct Script {
     ctx: RefCell<Context>,
     script: JsScript,
+    /// Set once it went round and round without end: it isn't tried again
+    /// for the other files, which would each take as long.
+    endless: Cell<bool>,
 }
+
+/// Turns of a loop, for one file, taken for an endless one (a second or so).
+const LOOP_LIMIT: u64 = 5_000_000;
+const ENDLESS: &str = "a loop in the script doesn't end";
 
 fn err(e: JsError) -> String {
     e.to_string()
@@ -241,6 +248,7 @@ fn alert(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> 
 impl Script {
     pub fn new(code: &str) -> Result<Self, String> {
         let mut ctx = Context::default();
+        ctx.runtime_limits_mut().set_loop_iteration_limit(LOOP_LIMIT);
         let natives: [(&str, usize, fn(&JsValue, &[JsValue], &mut Context) -> JsResult<JsValue>); 11] = [
             ("object", 1, object),
             ("exif", 1, exif),
@@ -263,6 +271,21 @@ impl Script {
         Ok(Self {
             ctx: RefCell::new(ctx),
             script,
+            endless: Cell::new(false),
+        })
+    }
+
+    fn evaluate(&self, ctx: &mut Context) -> Result<JsValue, String> {
+        if self.endless.get() {
+            return Err(ENDLESS.into());
+        }
+        self.script.evaluate(ctx).map_err(|e| {
+            let e = err(e);
+            if e.contains("loop iteration limit") {
+                self.endless.set(true);
+                return ENDLESS.into();
+            }
+            e
         })
     }
 
@@ -304,7 +327,7 @@ impl Script {
                 ("counter", JsValue::from(input.counter as f64)),
             ],
         )?;
-        let result = self.script.evaluate(&mut ctx).map_err(err);
+        let result = self.evaluate(&mut ctx);
         let global = ctx.global_object();
         let mut get = |k: &str| -> String {
             let v = global.get(js_string!(k), &mut ctx).unwrap_or_default();
@@ -354,11 +377,7 @@ impl Script {
                 ("counter", JsValue::from(0)),
             ],
         )?;
-        let r = self
-            .script
-            .evaluate(&mut ctx)
-            .map(|v| v.to_boolean())
-            .map_err(err);
+        let r = self.evaluate(&mut ctx).map(|v| v.to_boolean());
         CURRENT.with(|c| *c.borrow_mut() = None);
         r
     }
@@ -402,6 +421,14 @@ mod tests {
         assert_eq!(o.name, "bac");
         assert_eq!(o.location.as_deref(), Some("/tmp"));
         assert!(Script::new("this is not javascript(").is_err());
+    }
+
+    #[test]
+    fn an_endless_loop_ends() {
+        let f = FileInfo::virtual_file(PathBuf::from("/x/abc.txt"), false);
+        let s = Script::new("while (true) {}").unwrap();
+        assert!(s.run(&input(&f, "abc")).is_err_and(|e| e.contains("end")));
+        assert!(s.test(&f).is_err());
     }
 
     #[test]

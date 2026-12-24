@@ -363,14 +363,16 @@ impl Default for SortOptions {
 }
 
 /// Compares names as people read them: runs of digits by their value,
-/// letters ignoring case.
+/// letters ignoring case. Only names the same otherwise go by their case
+/// and their leading zeros.
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     let mut a = a.chars().peekable();
     let mut b = b.chars().peekable();
+    let mut tie = Ordering::Equal;
     loop {
         match (a.peek(), b.peek()) {
-            (None, None) => return Ordering::Equal,
+            (None, None) => return tie,
             (None, _) => return Ordering::Less,
             (_, None) => return Ordering::Greater,
             (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
@@ -386,16 +388,18 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 }
                 let ta = na.trim_start_matches('0');
                 let tb = nb.trim_start_matches('0');
-                let o = ta.len().cmp(&tb.len()).then(ta.cmp(tb)).then(na.len().cmp(&nb.len()));
+                let o = ta.len().cmp(&tb.len()).then(ta.cmp(tb));
                 if o != Ordering::Equal {
                     return o;
                 }
+                tie = tie.then(na.len().cmp(&nb.len()));
             }
             (Some(x), Some(y)) => {
-                let o = x.to_lowercase().cmp(y.to_lowercase()).then(x.cmp(y));
+                let o = x.to_lowercase().cmp(y.to_lowercase());
                 if o != Ordering::Equal {
                     return o;
                 }
+                tie = tie.then(x.cmp(y));
                 a.next();
                 b.next();
             }
@@ -533,5 +537,12 @@ mod tests {
         assert_eq!(human_size(10), "10 B");
         assert_eq!(human_size(1536), "1.5 KB");
         assert_eq!(human_size(50 * 1024 * 1024), "50 MB");
+    }
+
+    #[test]
+    fn case_only_settles_names_otherwise_the_same() {
+        let mut v = vec!["img_2", "IMG_10", "IMG_1", "img_1", "a02", "a2b", "a2"];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(v, ["a2", "a02", "a2b", "IMG_1", "img_1", "img_2", "IMG_10"]);
     }
 }

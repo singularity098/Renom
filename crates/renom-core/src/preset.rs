@@ -19,6 +19,16 @@ pub struct Preset {
 pub fn load(path: &Path) -> anyhow::Result<Preset> {
     let data = std::fs::read(path)?;
     let v: serde_json::Value = serde_json::from_slice(&data)?;
+    // Some other JSON file would pass for rules that do nothing, and put
+    // those in the place of the ones set.
+    let known = serde_json::to_value(Rules::default())?;
+    let rules = v.get("rules").unwrap_or(&v);
+    let ours = |o: &serde_json::Map<String, serde_json::Value>| {
+        o.is_empty() || o.keys().any(|k| k == "pairs" || known.get(k).is_some())
+    };
+    if !rules.as_object().is_some_and(ours) {
+        anyhow::bail!("this file holds no Renom rules");
+    }
     // A file holding the rules alone is read as well.
     if v.get("rules").is_some() {
         Ok(serde_json::from_value(v)?)
@@ -103,5 +113,9 @@ mod tests {
         assert_eq!(back.folder, "/tmp");
         std::fs::write(&p, r#"{"case":{"mode":"upper"}}"#).unwrap();
         assert_eq!(load(&p).unwrap().rules.case.mode, crate::rules::CaseMode::Upper);
+        for other in [r#"{"name-of-app":"x","version":"1"}"#, r#"{"rules":{"semi":2}}"#, "[]", "3"] {
+            std::fs::write(&p, other).unwrap();
+            assert!(load(&p).is_err(), "{other}");
+        }
     }
 }

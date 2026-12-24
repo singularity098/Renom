@@ -78,15 +78,15 @@ pub struct Args {
     #[arg(long, value_name = "FILE", help_heading = "Actions")]
     pub log: Option<PathBuf>,
     /// The text <clip> stands for (the clipboard isn't read on the command line).
-    #[arg(long, value_name = "TEXT", help_heading = "Actions")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Actions")]
     pub clip: Option<String>,
 
     // ---------------------------------------------------------- RegEx (1)
     /// A regular expression to match.
-    #[arg(long, value_name = "MATCH", help_heading = "RegEx (1)")]
+    #[arg(long, value_name = "MATCH", allow_hyphen_values = true, help_heading = "RegEx (1)")]
     pub regex: Option<String>,
     /// What replaces the match: \1 or $1 for groups, \U \L \E \u \l for case.
-    #[arg(long, value_name = "TEXT", help_heading = "RegEx (1)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "RegEx (1)")]
     pub regex_replace: Option<String>,
     /// Match the extension too.
     #[arg(long, help_heading = "RegEx (1)")]
@@ -102,15 +102,15 @@ pub struct Args {
     #[arg(long, value_enum, value_name = "MODE", help_heading = "Name (2)")]
     pub name: Option<NameArg>,
     /// The fixed name (sets --name fixed).
-    #[arg(long, value_name = "TEXT", help_heading = "Name (2)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Name (2)")]
     pub fixed_name: Option<String>,
 
     // -------------------------------------------------------- Replace (3)
     /// Text to replace (several: a|b; a position first: \first\ \last\ \start\ \end\ \second\…).
-    #[arg(long, value_name = "TEXT", help_heading = "Replace (3)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Replace (3)")]
     pub replace: Option<String>,
     /// What replaces it (several: 1|2).
-    #[arg(long, value_name = "TEXT", help_heading = "Replace (3)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Replace (3)")]
     pub with: Option<String>,
     #[arg(long, help_heading = "Replace (3)")]
     pub match_case: bool,
@@ -122,7 +122,7 @@ pub struct Args {
     #[arg(long, value_enum, value_name = "CASE", help_heading = "Case (4)")]
     pub case: Option<CaseArg>,
     /// Exceptions, separated by colons: PHP:doc, $word, $WORD, <clear>, <ic>, <rnup>, <rnlo>.
-    #[arg(long, value_name = "TEXT", help_heading = "Case (4)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Case (4)")]
     pub case_except: Option<String>,
 
     // --------------------------------------------------------- Remove (5)
@@ -137,15 +137,15 @@ pub struct Args {
     #[arg(long, value_name = "N", help_heading = "Remove (5)")]
     pub remove_to: Option<u32>,
     /// Each of these characters.
-    #[arg(long, value_name = "CHARS", help_heading = "Remove (5)")]
+    #[arg(long, value_name = "CHARS", allow_hyphen_values = true, help_heading = "Remove (5)")]
     pub remove_chars: Option<String>,
     /// These words (separated by spaces).
-    #[arg(long, value_name = "WORDS", help_heading = "Remove (5)")]
+    #[arg(long, value_name = "WORDS", allow_hyphen_values = true, help_heading = "Remove (5)")]
     pub remove_words: Option<String>,
     #[arg(long, value_enum, value_name = "MODE", help_heading = "Remove (5)")]
     pub crop: Option<CropArg>,
     /// The text to crop at (special: * for anything, e.g. "[*]").
-    #[arg(long, value_name = "TEXT", help_heading = "Remove (5)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Remove (5)")]
     pub crop_text: Option<String>,
     #[arg(long, help_heading = "Remove (5)")]
     pub remove_digits: bool,
@@ -179,21 +179,21 @@ pub struct Args {
     pub part_to: Option<PartToArg>,
     #[arg(long, value_name = "N", allow_hyphen_values = true, help_heading = "Move/Copy (6)")]
     pub part_pos: Option<i32>,
-    #[arg(long, value_name = "TEXT", help_heading = "Move/Copy (6)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Move/Copy (6)")]
     pub part_sep: Option<String>,
 
     // ------------------------------------------------------------ Add (7)
     /// Text before the name (tags: %ma %mo %r %t <(exif:Model)> <removed>…).
-    #[arg(long, value_name = "TEXT", help_heading = "Add (7)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Add (7)")]
     pub prefix: Option<String>,
     /// Text put into the name (see --insert-at).
-    #[arg(long, value_name = "TEXT", help_heading = "Add (7)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Add (7)")]
     pub insert: Option<String>,
     /// After this many characters (negative: from the end).
     #[arg(long, value_name = "N", allow_hyphen_values = true, help_heading = "Add (7)")]
     pub insert_at: Option<i32>,
     /// Text after the name (before the extension).
-    #[arg(long, value_name = "TEXT", help_heading = "Add (7)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Add (7)")]
     pub suffix: Option<String>,
     /// A space before each capital letter.
     #[arg(long, help_heading = "Add (7)")]
@@ -209,13 +209,13 @@ pub struct Args {
     #[arg(long, value_enum, value_name = "FORMAT", help_heading = "Auto Date (8)")]
     pub date_format: Option<DateFormatArg>,
     /// A strftime format (sets --date-format custom): %Y %m %d %H %M %S %a %B…
-    #[arg(long, value_name = "FMT", help_heading = "Auto Date (8)")]
+    #[arg(long, value_name = "FMT", allow_hyphen_values = true, help_heading = "Auto Date (8)")]
     pub date_custom: Option<String>,
     /// Between the date and the name (default _).
-    #[arg(long, value_name = "TEXT", help_heading = "Auto Date (8)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Auto Date (8)")]
     pub date_sep: Option<String>,
     /// Between the date's parts (default -).
-    #[arg(long, value_name = "TEXT", help_heading = "Auto Date (8)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Auto Date (8)")]
     pub date_seg: Option<String>,
     /// Two-digit years.
     #[arg(long, help_heading = "Auto Date (8)")]
@@ -227,7 +227,7 @@ pub struct Args {
     // --------------------------------------------- Append Folder Name (9)
     #[arg(long, value_enum, value_name = "MODE", help_heading = "Append Folder Name (9)")]
     pub folder: Option<FolderPlaceArg>,
-    #[arg(long, value_name = "TEXT", help_heading = "Append Folder Name (9)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Append Folder Name (9)")]
     pub folder_sep: Option<String>,
     /// How many folders up (negative: that level's alone).
     #[arg(long, value_name = "N", allow_hyphen_values = true, help_heading = "Append Folder Name (9)")]
@@ -246,7 +246,7 @@ pub struct Args {
     #[arg(long, value_name = "N", help_heading = "Numbering (10)")]
     pub number_pad: Option<u32>,
     /// Between number and name (a : in it is replaced by the number).
-    #[arg(long, value_name = "TEXT", help_heading = "Numbering (10)")]
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true, help_heading = "Numbering (10)")]
     pub number_sep: Option<String>,
     /// Start again when this character of the new name changes.
     #[arg(long, value_name = "N", help_heading = "Numbering (10)")]
@@ -266,7 +266,7 @@ pub struct Args {
     #[arg(long, value_enum, value_name = "MODE", help_heading = "Extension (11)")]
     pub ext: Option<ExtArg>,
     /// The extension for fixed or extra (sets --ext fixed if --ext isn't given).
-    #[arg(long, value_name = "EXT", help_heading = "Extension (11)")]
+    #[arg(long, value_name = "EXT", allow_hyphen_values = true, help_heading = "Extension (11)")]
     pub ext_text: Option<String>,
 
     // ------------------------------------------------------- Filters (12)
@@ -303,7 +303,7 @@ pub struct Args {
     #[arg(long, value_name = "N", help_heading = "Filters (12)")]
     pub path_max: Option<u32>,
     /// A JavaScript condition, e.g. "object('size') > 10000".
-    #[arg(long, value_name = "JS", help_heading = "Filters (12)")]
+    #[arg(long, value_name = "JS", allow_hyphen_values = true, help_heading = "Filters (12)")]
     pub condition: Option<String>,
     /// The order the files are numbered in.
     #[arg(long, value_enum, value_name = "KEY", help_heading = "Filters (12)")]
@@ -346,10 +346,10 @@ pub struct Args {
     #[arg(long, value_name = "DELTA", allow_hyphen_values = true, help_heading = "Special (14)")]
     pub accessed_delta: Option<String>,
     /// A character translation, FROM=TO (repeat for more): ß=s,s or 41=066.
-    #[arg(long, value_name = "RULE", action = ArgAction::Append, help_heading = "Special (14)")]
+    #[arg(long, value_name = "RULE", action = ArgAction::Append, allow_hyphen_values = true, help_heading = "Special (14)")]
     pub translate: Vec<String>,
     /// JavaScript to run for each name (sets newName, newExt, newLocation).
-    #[arg(long, value_name = "CODE", help_heading = "Special (14)")]
+    #[arg(long, value_name = "CODE", allow_hyphen_values = true, help_heading = "Special (14)")]
     pub js: Option<String>,
     /// The JavaScript from a file.
     #[arg(long, value_name = "FILE", help_heading = "Special (14)")]
@@ -431,6 +431,18 @@ macro_rules! set {
 }
 
 impl Args {
+    /// The command line, read.
+    pub fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Self, clap::Error> {
+        let mut a = Self::try_parse_from(args)?;
+        // --prevent-duplicates may go without its format: what follows it
+        // is then a file or folder, not a format (which has a % in it).
+        if let Some(p) = a.prevent_duplicates.take_if(|f| !f.contains('%')) {
+            a.prevent_duplicates = Some(Options::default().duplicate_format);
+            a.paths.push(p.into());
+        }
+        Ok(a)
+    }
+
     /// Whether anything asks for the command line rather than the window.
     pub fn wants_cli(&self) -> bool {
         if self.gui {
@@ -687,6 +699,20 @@ fn parse_stamp(s: &str) -> Result<Stamp> {
     })
 }
 
+/// A path as given, from the root: whatever folder this is run in, the
+/// undo log and the folder names in it (Append Folder Name (9)) hold, and a
+/// file given in two ways is one file.
+fn from_root(p: &Path) -> std::io::Result<PathBuf> {
+    let whole = std::path::absolute(p)?;
+    if !whole.components().any(|c| c == std::path::Component::ParentDir) {
+        return Ok(whole);
+    }
+    match (whole.parent(), whole.file_name()) {
+        (Some(dir), Some(name)) => Ok(dir.canonicalize()?.join(name)),
+        _ => whole.canonicalize(),
+    }
+}
+
 /// The files to work on: files given as they are, folders listed with the
 /// filters (or as they are, with --directory), sorted.
 pub fn collect(paths: &[PathBuf], rules: &Rules, directory: bool, sort: SortOptions) -> Result<Vec<FileInfo>> {
@@ -711,12 +737,11 @@ pub fn collect(paths: &[PathBuf], rules: &Rules, directory: bool, sort: SortOpti
     let paths: Vec<PathBuf> = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths.to_vec() };
     for p in &paths {
         let md = std::fs::symlink_metadata(p).with_context(|| format!("{}", p.display()))?;
+        let p = &from_root(p).with_context(|| format!("{}", p.display()))?;
         if md.is_dir() && !directory {
             out.extend(files::list(p, &rules.filters, Some(&test)).map_err(|e| anyhow!(e))?);
         } else {
-            let root = p.parent().unwrap_or(Path::new("."));
-            let root = if root.as_os_str().is_empty() { Path::new(".") } else { root };
-            let info = FileInfo::read(p, root)?;
+            let info = FileInfo::read(p, p.parent().unwrap_or(p))?;
             if test(&info) {
                 out.push(info);
             }
@@ -738,12 +763,11 @@ pub fn run(args: &Args) -> Result<i32> {
             eprintln!("renom: there is no renaming to undo");
             return Ok(1);
         };
-        let failed = rename::undo(&log);
+        let failed = rename::undo_saved(&log);
         for (p, e) in &failed {
             eprintln!("renom: {}: {e}", p.display());
         }
         if failed.is_empty() {
-            rename::clear_undo();
             if !args.quiet {
                 println!("Undid the renaming of {} ({} steps).", log.when, log.steps.len());
             }
@@ -765,7 +789,7 @@ pub fn run(args: &Args) -> Result<i32> {
         return Ok(0);
     }
 
-    let rules = args.rules()?;
+    let mut rules = args.rules()?;
     if let Some(p) = &args.save_preset {
         let folder = args.paths.first().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         renom_core::preset::save(p, &rules, &folder)?;
@@ -781,6 +805,12 @@ pub fn run(args: &Args) -> Result<i32> {
     let env = Env {
         clipboard: args.clip.clone().unwrap_or_default(),
     };
+    // From this folder, for the script as for the plan (one it sets itself
+    // is from the file's own).
+    let to = &mut rules.location.path;
+    if !to.trim().is_empty() && !renom_core::remote::is_url(to) {
+        *to = std::path::absolute(rename::expand_home(to))?.to_string_lossy().into_owned();
+    }
     let compiled = rules.compile_with(env).map_err(|e| anyhow!("{e}"))?;
     let mut counter = Counter::default();
     let refs: Vec<&FileInfo> = files.iter().collect();
@@ -797,18 +827,28 @@ pub fn run(args: &Args) -> Result<i32> {
     let items = rename::plan(&refs, &names, &rules);
     let errors = items.iter().filter(|i| i.status.is_error()).count();
     let changing = items.iter().filter(|i| i.status == Status::Ready).count();
+    // Paths are shown from here when any was given so.
+    let here = (args.paths.is_empty() || args.paths.iter().any(|p| p.is_relative()))
+        .then(std::env::current_dir)
+        .and_then(Result::ok);
+    let here = here.as_deref();
 
     if !args.apply {
         if args.json {
-            print_json(&items, None)?;
+            print_json(&items, None, here)?;
         } else {
-            print_plan(&items, &traces, args);
+            print_plan(&items, &traces, args, here);
             if !args.quiet {
                 println!(
-                    "\n{} of {} would be renamed{}. Nothing was changed: add --apply to rename.",
+                    "\n{} of {} would be renamed{}{}. Nothing was changed: add --apply to rename.",
                     changing,
                     items.len(),
-                    if errors > 0 { format!(", {errors} can't be") } else { String::new() }
+                    if errors > 0 { format!(", {errors} can't be") } else { String::new() },
+                    if rules.sets_attributes() {
+                        format!("; {} would have attributes or times set", items.len() - errors)
+                    } else {
+                        String::new()
+                    }
                 );
             }
         }
@@ -816,60 +856,75 @@ pub fn run(args: &Args) -> Result<i32> {
     }
 
     if !rules.acts() {
-        if !args.quiet {
+        if args.json {
+            print_json(&[], None, here)?;
+        } else if !args.quiet {
             println!("No renaming rules given: nothing to do (see renom --help).");
         }
         return Ok(0);
     }
     let report = rename::execute(&items, &rules);
+    // The files are renamed by now: what goes wrong after is told, and the
+    // rest still done.
+    let mut undoable = false;
     if !report.undo.steps.is_empty() {
-        if let Err(e) = rename::save_undo(&report.undo) {
-            log::warn!("could not keep the undo log: {e}");
+        match rename::save_undo(&report.undo) {
+            Ok(()) => undoable = true,
+            Err(e) => eprintln!("renom: the undo log could not be kept, so this can't be undone: {e}"),
         }
     }
+    let mut log_failed = false;
     if let Some(log) = &args.log {
-        let pairs: Vec<(PathBuf, PathBuf)> = report.moved.iter().map(|(a, b)| (a.clone(), b.clone())).collect();
-        rename::append_log(log, "renamed", &pairs)?;
+        if let Err(e) = rename::append_log(log, "renamed", &report.pairs(&items)) {
+            eprintln!("renom: {}: {e}", log.display());
+            log_failed = true;
+        }
     }
     if args.json {
-        print_json(&items, Some(&report))?;
+        print_json(&items, Some(&report), here)?;
     } else {
         if !args.quiet {
-            print_plan(&items, &traces, args);
+            print_plan(&items, &traces, args, here);
         }
         for (p, e) in &report.failed {
-            eprintln!("renom: {}: {e}", p.display());
+            eprintln!("renom: {}: {e}", display_path(p, here));
         }
         if !args.quiet {
             println!(
-                "\nRenamed {} of {}{}{}.",
+                "\nRenamed {} of {}{}{}{}.",
                 report.renamed,
                 items.len(),
                 if errors > 0 { format!("; {errors} left alone (see above)") } else { String::new() },
-                if report.renamed > 0 { "; renom --undo puts them back" } else { "" }
+                if report.changed > 0 {
+                    format!("; attributes or times set on {}", report.changed)
+                } else {
+                    String::new()
+                },
+                if undoable { "; renom --undo puts them back" } else { "" }
             );
         }
     }
-    Ok(if errors > 0 || !report.ok() { 1 } else { 0 })
+    Ok(if errors > 0 || !report.ok() || log_failed { 1 } else { 0 })
 }
 
-fn display_path(p: &Path) -> String {
-    let s = p.to_string_lossy();
-    s.strip_prefix("./").unwrap_or(&s).to_string()
+/// A path as shown: from the folder `here`, if it is below it.
+fn display_path(p: &Path, here: Option<&Path>) -> String {
+    let short = here.and_then(|h| p.strip_prefix(h).ok()).filter(|p| !p.as_os_str().is_empty());
+    short.unwrap_or(p).to_string_lossy().into_owned()
 }
 
-fn print_plan(items: &[rename::Item], traces: &[Trace], args: &Args) {
+fn print_plan(items: &[rename::Item], traces: &[Trace], args: &Args, here: Option<&Path>) {
     let tty = std::io::IsTerminal::is_terminal(&std::io::stdout());
     let paint = |code: &str, s: &str| if tty { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() };
     let width = items
         .iter()
         .filter(|i| args.all || i.status != Status::Unchanged)
-        .map(|i| display_path(&i.from).chars().count())
+        .map(|i| display_path(&i.from, here).chars().count())
         .max()
         .unwrap_or(0)
         .min(60);
     for (i, item) in items.iter().enumerate() {
-        let from = display_path(&item.from);
+        let from = display_path(&item.from, here);
         match &item.status {
             Status::Unchanged if !args.all => continue,
             Status::Unchanged => println!("{}", paint("2", &format!("{from:width$}   (unchanged)"))),
@@ -879,7 +934,7 @@ fn print_plan(items: &[rename::Item], traces: &[Trace], args: &Args) {
                 let to = if same_dir {
                     item.to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
                 } else {
-                    display_path(&item.to)
+                    display_path(&item.to, here)
                 };
                 let note = if item.adjusted { paint("33", "  (counter added: name taken)") } else { String::new() };
                 println!("{from:width$} → {}{note}", paint("1;38;5;208", &to));
@@ -900,14 +955,14 @@ fn print_plan(items: &[rename::Item], traces: &[Trace], args: &Args) {
     }
 }
 
-fn print_json(items: &[rename::Item], report: Option<&rename::Report>) -> Result<()> {
+fn print_json(items: &[rename::Item], report: Option<&rename::Report>, here: Option<&Path>) -> Result<()> {
     let list: Vec<serde_json::Value> = items
         .iter()
         .map(|i| {
             let failed = report.and_then(|r| r.failed.iter().find(|(p, _)| *p == i.from)).map(|(_, e)| e.clone());
             serde_json::json!({
-                "from": i.from,
-                "to": i.to,
+                "from": display_path(&i.from, here),
+                "to": display_path(&i.to, here),
                 "status": match &i.status {
                     Status::Unchanged => "unchanged",
                     Status::Ready => if report.is_some() { if failed.is_some() { "failed" } else { "renamed" } } else { "ready" },
@@ -928,7 +983,7 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Args {
-        Args::try_parse_from(std::iter::once("renom").chain(args.iter().copied())).unwrap()
+        Args::read(std::iter::once("renom").chain(args.iter().copied()).map(Into::into)).unwrap()
     }
 
     #[test]
@@ -966,6 +1021,38 @@ mod tests {
         assert_eq!(r.remove.crop, Crop::Special);
         assert!(parse(&["--modified", "yesterday"]).rules().is_err());
         assert!(parse(&["--copy-to", "a", "--move-to", "b"]).rules().is_err());
+    }
+
+    #[test]
+    fn text_may_begin_with_a_dash() {
+        let r = parse(&["--suffix", "-copy", "--number-sep", "- ", "--replace", "_", "--with", "--"]).rules().unwrap();
+        assert_eq!((&*r.add.suffix, &*r.numbering.sep, &*r.replace.with), ("-copy", "- ", "--"));
+    }
+
+    #[test]
+    fn a_folder_after_prevent_duplicates_is_not_its_format() {
+        let a = parse(&["--case", "upper", "--prevent-duplicates", "photos/"]);
+        assert_eq!(a.paths, [PathBuf::from("photos/")]);
+        assert_eq!(a.rules().unwrap().options.duplicate_format, "%name%_%count%");
+        let a = parse(&["--prevent-duplicates", "%name% (%count%)", "photos/"]);
+        assert_eq!(a.paths, [PathBuf::from("photos/")]);
+        assert_eq!(a.rules().unwrap().options.duplicate_format, "%name% (%count%)");
+    }
+
+    #[test]
+    fn paths_from_the_root() {
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(from_root(Path::new("Cargo.toml")).unwrap(), here.join("Cargo.toml"));
+        assert_eq!(from_root(Path::new("./src")).unwrap(), here.join("src"));
+        assert_eq!(from_root(Path::new("src/../Cargo.toml")).unwrap(), here.canonicalize().unwrap().join("Cargo.toml"));
+        let list = |paths: &[&str]| {
+            let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+            collect(&paths, &Rules::default(), false, SortOptions::default()).unwrap()
+        };
+        assert_eq!(list(&["Cargo.toml", "./Cargo.toml", "src/../Cargo.toml"]).len(), 1);
+        assert_eq!(list(&["Cargo.toml"])[0].path, here.join("Cargo.toml"));
+        assert_eq!(display_path(&here.join("a/b"), Some(&here)), "a/b");
+        assert_eq!(display_path(&here.join("a/b"), None), here.join("a/b").to_string_lossy());
     }
 
     #[test]

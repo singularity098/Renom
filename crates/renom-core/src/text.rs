@@ -57,6 +57,8 @@ pub fn split_unescaped(s: &str, sep: &str) -> Vec<String> {
 enum Piece {
     Text(String),
     Group(usize),
+    /// `\10` or `$10`: group 10, or group 1 and a 0 when there is none.
+    Digits(usize),
     Named(String),
     Upper,
     Lower,
@@ -98,7 +100,7 @@ impl Replacement {
         while let Some(c) = chars.next() {
             match c {
                 '\\' => match chars.peek().copied() {
-                    Some(d) if d.is_ascii_digit() => push!(Piece::Group(digits(&mut chars).unwrap())),
+                    Some(d) if d.is_ascii_digit() => push!(Piece::Digits(digits(&mut chars).unwrap())),
                     Some('U') => {
                         chars.next();
                         push!(Piece::Upper)
@@ -126,7 +128,7 @@ impl Replacement {
                     None => text.push('\\'),
                 },
                 '$' => match chars.peek().copied() {
-                    Some(d) if d.is_ascii_digit() => push!(Piece::Group(digits(&mut chars).unwrap())),
+                    Some(d) if d.is_ascii_digit() => push!(Piece::Digits(digits(&mut chars).unwrap())),
                     Some('&') => {
                         chars.next();
                         push!(Piece::Group(0))
@@ -207,6 +209,15 @@ impl Replacement {
                     };
                     if let Some(m) = g {
                         emit(m.as_str(), mode, &mut next, &mut out);
+                    }
+                }
+                Piece::Digits(n) => {
+                    let (n, digit) = if *n >= 10 && *n >= caps.len() { (n / 10, Some(n % 10)) } else { (*n, None) };
+                    if let Some(m) = caps.get(n) {
+                        emit(m.as_str(), mode, &mut next, &mut out);
+                    }
+                    if let Some(d) = digit {
+                        emit(&d.to_string(), mode, &mut next, &mut out);
                     }
                 }
                 Piece::Named(name) => {
@@ -350,9 +361,8 @@ fn position_modifier(s: &str) -> (Which, &str) {
     if let Some(rest) = s.strip_prefix('\\') {
         for (name, which) in NAMES {
             let n = name.len();
-            if rest.len() > n
-                && rest[..n].eq_ignore_ascii_case(name)
-                && rest.as_bytes()[n] == b'\\'
+            if rest.get(..n).is_some_and(|r| r.eq_ignore_ascii_case(name))
+                && rest.as_bytes().get(n) == Some(&b'\\')
             {
                 return (which, &rest[n + 1..]);
             }
@@ -365,7 +375,9 @@ impl Replace {
     pub fn apply(&self, s: &str, match_case: bool, first_only: bool, clip: &str) -> String {
         let find = self.find.replace("<clip>", clip);
         let with = self.with.replace("<clip>", clip);
-        if find.is_empty() {
+        // Longer than the name, it can't be in it (a clipboard may be far
+        // longer than a pattern can be).
+        if find.is_empty() || char_len(&find) > char_len(s) {
             return s.to_string();
         }
         let re = regex::RegexBuilder::new(&regex::escape(&find))
@@ -631,7 +643,9 @@ fn caseless(pattern: &str) -> regex::Regex {
     regex::RegexBuilder::new(pattern)
         .case_insensitive(true)
         .build()
-        .expect("built from escaped text")
+        // Only text far longer than any name is too much for it: that
+        // matches nothing.
+        .unwrap_or_else(|_| regex::Regex::new(r"\b\B").unwrap())
 }
 
 /// Remove (5): the name left, and what was taken from it by position or
@@ -935,5 +949,32 @@ mod tests {
         assert_eq!(from_roman("IIII"), None);
         assert_eq!(from_roman("did"), None);
         assert_eq!(to_roman(1994).unwrap(), "MCMXCIV");
+    }
+
+    #[test]
+    fn a_backslash_before_letters_of_several_bytes() {
+        for find in ["\\日本語", "\\ééééé\\", "\\é", "\\"] {
+            let r = parse_replace(find, "x");
+            assert_eq!(r[0].which, Which::All, "{find}");
+            assert_eq!(r[0].apply(&format!("a{find}b"), false, false, ""), "axb");
+        }
+    }
+
+    #[test]
+    fn a_clipboard_longer_than_any_name() {
+        let r = parse_replace("<clip>", "x");
+        assert_eq!(r[0].apply("name", false, false, &"long ".repeat(1_000_000)), "name");
+    }
+
+    #[test]
+    fn a_digit_after_a_group() {
+        let re = fancy_regex::Regex::new("(a)(b)").unwrap();
+        let caps = re.captures("ab").unwrap().unwrap();
+        let put = |s: &str| Replacement::parse(s, false).expand(&caps);
+        assert_eq!(put("\\10-$25-\\1"), "a0-b5-a");
+        assert_eq!(put("${10}"), "");
+        let ten = fancy_regex::Regex::new(&"(.)".repeat(10)).unwrap();
+        let caps = ten.captures("abcdefghij").unwrap().unwrap();
+        assert_eq!(Replacement::parse("\\10", false).expand(&caps), "j");
     }
 }

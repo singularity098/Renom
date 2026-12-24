@@ -2,7 +2,7 @@
 //! worked out as the panels change, the folder tree, the menus and
 //! dialogs, and renaming (with undo).
 
-use renom_core::files::{self, FileInfo, SortKey};
+use renom_core::files::{self, FileInfo, SortKey, SortOptions};
 use renom_core::remote;
 use renom_core::rename::{self, Status};
 use renom_core::rules::{Counter, Env, NewName, Rules, Trace};
@@ -120,6 +120,17 @@ struct Node {
     group: bool,
 }
 
+/// A renaming worked out: the entries (indexes into `files`), their new
+/// names, and what is to be done to them, by which rules.
+struct Planned {
+    sel: Vec<usize>,
+    names: Vec<NewName>,
+    items: Vec<rename::Item>,
+    /// The number the numbering would go on with.
+    next: Option<i64>,
+    rules: Rules,
+}
+
 /// What the question dialog is asking.
 #[derive(Clone, Debug, PartialEq)]
 enum Pending {
@@ -154,8 +165,17 @@ pub struct App {
     back: Vec<PathBuf>,
     forward: Vec<PathBuf>,
     files: Vec<FileInfo>,
-    /// Display row → index into `files`.
+    /// The entries (indexes into `files`) in the order they are numbered
+    /// and renamed in: as sorted, or as moved by hand since.
+    base: Vec<usize>,
+    /// Display row → index into `files`: `base`, or that arranged by the new
+    /// names. (Those come from the numbers, so numbering must not follow
+    /// this order: each would change the other.)
     order: Vec<usize>,
+    /// Entries were moved by hand: the new names don't arrange them again.
+    by_hand: bool,
+    /// The folder `files` is of.
+    listed: PathBuf,
     /// By index into `files`.
     selected: Vec<bool>,
     previews: Vec<Preview>,
@@ -207,7 +227,10 @@ impl App {
             back: vec![],
             forward: vec![],
             files: vec![],
+            base: vec![],
             order: vec![],
+            by_hand: false,
+            listed: PathBuf::new(),
             selected: vec![],
             previews: vec![],
             anchor: None,
@@ -284,6 +307,16 @@ impl App {
                 App::watch_window(&app, &app.borrow().ui());
             }
         });
+        // The tree scrolls to the folder shown only once it has a height.
+        for wait in [150, 600] {
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(wait), move || {
+                if let Some(ui) = weak.upgrade() {
+                    let t = ui.global::<Tree>();
+                    t.set_reveal_serial(t.get_reveal_serial().wrapping_add(1));
+                }
+            });
+        }
         // Maximised as asked when the window was made, it can be put back
         // at once: Slint takes the first resize (sent before the window
         // manager has maximised it) as being unmaximised and passes that on.
@@ -417,7 +450,8 @@ impl App {
         }
         on!(app, g, on_navigate, |a, path: SharedString| {
             let typed = path.trim();
-            match remote::resolve(typed) {
+            // A path not from the root is from the folder shown.
+            match remote::resolve(typed).map(|p| a.folder.join(p)) {
                 Ok(p) if p.is_dir() => a.go(&p, true),
                 Ok(_) => {
                     a.toast(&format!("{typed} is not a folder"), true);
@@ -624,6 +658,14 @@ impl App {
     pub fn open_paths(&mut self, paths: &[PathBuf]) {
         let (folder, select) = folder_and_selection(paths);
         if let Some(folder) = folder {
+            // A question still open was about the files listed until now.
+            let ui = self.ui();
+            let g = ui.global::<AppGlobal>();
+            self.pending = None;
+            g.set_ask_shown(false);
+            if std::mem::replace(&mut self.listing, Listing::Info) == Listing::Rename {
+                g.set_list_shown(false);
+            }
             self.go(&folder, false);
             self.select_paths(&select);
         }
@@ -871,8 +913,19 @@ impl App {
     fn list_selecting(&mut self, select: HashSet<PathBuf>) {
         let ui = self.ui();
         let r = ui.global::<R>();
+        ui.global::<Files>().set_editing(-1);
         r.set_mask_error(SharedString::new());
         r.set_condition_error(SharedString::new());
+        let f = &self.rules.filters;
+        if let Some(e) = f.mask_is_regex.then(|| files::Mask::new(&f.mask, true, f.match_case).err()).flatten() {
+            r.set_mask_error(ss(&e));
+            // The list (and what is selected in it) stays while the
+            // expression is put right.
+            if self.listed == self.folder {
+                self.toast("The mask isn't a regular expression that can be read", true);
+                return;
+            }
+        }
         #[cfg(feature = "js")]
         let condition = {
             let c = self.rules.filters.condition.trim();
@@ -901,12 +954,13 @@ impl App {
             true
         };
         match files::list(&self.folder, &self.rules.filters, Some(&test)) {
-            Ok(list) => self.files = list,
+            Ok(list) => {
+                self.files = list;
+                self.listed = self.folder.clone();
+            }
             Err(e) => {
-                if e.contains("regex") || self.rules.filters.mask_is_regex {
-                    r.set_mask_error(ss(&e));
-                }
                 self.files.clear();
+                self.listed = PathBuf::new();
                 self.toast(&e, true);
             }
         }
@@ -932,8 +986,29 @@ impl App {
             .collect()
     }
 
+    /// Sorts the list afresh (entries moved by hand go back).
     fn resort(&mut self) {
-        let mut order: Vec<usize> = (0..self.files.len()).collect();
+        let mut sort = self.settings.sort;
+        if sort.key == SortKey::NewName {
+            sort = SortOptions { key: SortKey::Name, descending: false, ..sort };
+        }
+        let mut base: Vec<usize> = (0..self.files.len()).collect();
+        files::sort_indexes(&self.files, &mut base, sort, &|_| String::new());
+        self.base = base;
+        self.by_hand = false;
+        self.arrange();
+    }
+
+    /// Whether the rows' order depends on the new names.
+    fn arranged_by_names(&self) -> bool {
+        self.settings.group_affected || (self.settings.sort.key == SortKey::NewName && !self.by_hand)
+    }
+
+    /// The rows' order, from `base` and the new names.
+    fn arrange(&mut self) {
+        let at = |row: Option<usize>| row.and_then(|r| self.order.get(r).copied());
+        let (anchor, cursor) = (at(self.anchor), at(self.cursor));
+        let mut order = self.base.clone();
         let previews = &self.previews;
         let sel = &self.selected;
         let files = &self.files;
@@ -944,10 +1019,15 @@ impl App {
                 files[i].name.clone()
             }
         };
-        files::sort_indexes(&self.files, &mut order, self.settings.sort, &new_name);
+        if self.settings.sort.key == SortKey::NewName && !self.by_hand {
+            files::sort_indexes(&self.files, &mut order, self.settings.sort, &new_name);
+        }
         if self.settings.group_affected {
             order.sort_by_key(|&i| !(sel[i] && matches!(previews[i].state, 1 | 3)));
         }
+        // The cursor stays on its entry, wherever that is now.
+        let row = |i: Option<usize>| i.and_then(|i| order.iter().position(|&x| x == i));
+        (self.anchor, self.cursor) = (row(anchor), row(cursor));
         self.order = order;
     }
 
@@ -984,16 +1064,26 @@ impl App {
         }
     }
 
-    /// The selected files in the order shown, their new names, and the plan.
-    fn plan(&mut self) -> Result<(Vec<usize>, Vec<NewName>, Vec<rename::Item>), String> {
+    /// The selected files in their order, their new names, and the plan.
+    fn plan(&mut self) -> Result<Planned, String> {
         let env = self.env();
-        let compiled = self.rules.compile_with(env).map_err(|e| e.to_string())?;
-        let sel: Vec<usize> = self.order.iter().copied().filter(|&i| self.selected[i]).collect();
+        let mut rules = self.rules.clone();
+        // A New Location not from the root is from the folder shown.
+        let to = &mut rules.location.path;
+        if !to.trim().is_empty() && !remote::is_url(to) {
+            let dir = rename::expand_home(to);
+            if dir.is_relative() {
+                *to = self.folder.join(dir).to_string_lossy().into_owned();
+            }
+        }
+        let compiled = rules.compile_with(env).map_err(|e| e.to_string())?;
+        let sel: Vec<usize> = self.base.iter().copied().filter(|&i| self.selected[i]).collect();
         let refs: Vec<&FileInfo> = sel.iter().map(|&i| &self.files[i]).collect();
         let mut counter = Counter::default();
         let names: Vec<NewName> = refs.iter().map(|f| compiled.new_name(f, &mut counter, None)).collect();
-        let items = rename::plan(&refs, &names, &self.rules);
-        Ok((sel, names, items))
+        let items = rename::plan(&refs, &names, &rules);
+        drop(compiled);
+        Ok(Planned { sel, names, items, next: counter.next(&rules.numbering), rules })
     }
 
     /// Works the new names out again and shows them.
@@ -1014,7 +1104,7 @@ impl App {
             Err(e) => {
                 if e.starts_with("RegEx") {
                     r.set_regex_error(ss(&e));
-                } else {
+                } else if e.contains("JavaScript") {
                     r.set_js_error(ss(&e));
                 }
                 self.rule_error = e.clone();
@@ -1028,7 +1118,7 @@ impl App {
                     }
                 }
             }
-            Ok((sel, names, items)) => {
+            Ok(Planned { sel, names, items, .. }) => {
                 for ((&i, n), item) in sel.iter().zip(&names).zip(&items) {
                     let shown = match &item.status {
                         Status::Ready | Status::Unchanged if item.from.parent() != item.to.parent() => {
@@ -1065,12 +1155,14 @@ impl App {
                 }
             }
         }
-        if self.settings.sort.key == SortKey::NewName || self.settings.group_affected {
-            self.resort();
+        if self.arranged_by_names() {
+            self.arrange();
         }
         self.show_rows();
         self.update_status();
         self.update_viewer();
+        // Some entries are for one file selected.
+        self.sync_menus();
     }
 
     fn row(&self, i: usize) -> FileRow {
@@ -1132,7 +1224,7 @@ impl App {
         }
         ui.global::<AppGlobal>().set_status(ss(s));
         let g = ui.global::<AppGlobal>();
-        g.set_can_undo(rename::load_undo().is_some());
+        g.set_can_undo(rename::has_undo());
         g.set_preset_name(ss(self
             .preset_path
             .as_ref()
@@ -1329,6 +1421,9 @@ impl App {
             }
             _ => return,
         }
+        // Now their order, for the numbering as well.
+        self.base = self.order.clone();
+        self.by_hand = true;
         self.refresh_now();
     }
 
@@ -1359,7 +1454,9 @@ impl App {
         self.files = files;
         self.selected = selected;
         self.previews = previews;
-        self.order = self.order.iter().filter(|&&i| keep[i]).map(|&i| map[i]).collect();
+        for order in [&mut self.base, &mut self.order] {
+            *order = order.iter().filter(|&&i| keep[i]).map(|&i| map[i]).collect();
+        }
         self.anchor = None;
         self.cursor = None;
         self.refresh_now();
@@ -1538,6 +1635,13 @@ impl App {
     }
 
     /// Opens the tree down to `dir`.
+    /// Reads the tree again, opened down to the folder shown.
+    fn refresh_tree(&mut self) {
+        let f = self.folder.clone();
+        self.init_tree();
+        self.tree_reveal(&f);
+    }
+
     fn tree_reveal(&mut self, dir: &Path) {
         // A network place not opened yet that `dir` is in: open it now
         // (opening the Remote group first).
@@ -1621,8 +1725,8 @@ impl App {
 
     fn start_rename(&mut self) {
         self.rules = sync::read(&self.ui(), &self.rules);
-        let (_, _, items) = match self.plan() {
-            Ok(p) => p,
+        let items = match self.plan() {
+            Ok(p) => p.items,
             Err(e) => {
                 self.note("The rules can't be used", &e);
                 return;
@@ -1634,8 +1738,9 @@ impl App {
         }
         let ready = items.iter().filter(|i| i.status == Status::Ready).count();
         let bad = items.iter().filter(|i| i.status.is_error()).count();
-        let acts = self.rules.acts();
-        if ready == 0 && !(acts && bad == 0) {
+        // Attributes and times are set on all but those in error.
+        let set = if self.rules.sets_attributes() { items.len() - bad } else { 0 };
+        if ready == 0 && set == 0 {
             self.toast(
                 if bad > 0 { "None of the selected entries can be renamed (hover them to see why)" } else { "Nothing would change" },
                 bad > 0,
@@ -1647,11 +1752,15 @@ impl App {
             renom_core::rules::LocationMode::Move => "Move",
             _ => "Rename",
         };
-        let mut text = format!(
-            "{what} {ready} {} of the {} selected?",
-            if ready == 1 { "entry" } else { "entries" },
-            items.len()
-        );
+        let count = |n: usize| format!("{n} {}", if n == 1 { "entry" } else { "entries" });
+        let mut text = match (ready, set) {
+            (0, n) => format!("Set the attributes or times of {} of the {} selected? No name changes.", count(n), items.len()),
+            (_, 0) => format!("{what} {} of the {} selected?", count(ready), items.len()),
+            (_, n) => {
+                format!("{what} {} of the {} selected, and set the attributes or times of {n}?", count(ready), items.len())
+            }
+        };
+        let (title, yes) = if ready == 0 { ("Set attributes".to_string(), "Set") } else { (format!("{what} files"), what) };
         if bad > 0 {
             text += &format!("\n\n{bad} can't be renamed (a name taken, two the same, or an invalid name) and will be left as they are.");
         }
@@ -1659,57 +1768,68 @@ impl App {
             text += "\n\nOverwrite is on: files already called a new name will be replaced.";
         }
         if self.settings.confirm_before || bad > 0 || self.rules.options.overwrite {
-            self.ask(Pending::Rename, &format!("{what} files"), &text, what, self.rules.options.overwrite);
+            self.ask(Pending::Rename, &title, &text, yes, self.rules.options.overwrite);
         } else {
             self.rename_now();
         }
     }
 
     fn rename_now(&mut self) {
-        let (sel, _, items) = match self.plan() {
+        let Planned { items, next, rules, .. } = match self.plan() {
             Ok(p) => p,
             Err(e) => {
                 self.note("The rules can't be used", &e);
                 return;
             }
         };
-        let report = rename::execute(&items, &self.rules);
+        let report = rename::execute(&items, &rules);
+        // What went wrong besides the renaming itself.
+        let mut besides = String::new();
         if !report.undo.steps.is_empty() {
             if let Err(e) = rename::save_undo(&report.undo) {
-                log::warn!("could not keep the undo log: {e}");
+                besides += &format!("\n\nThe undo log could not be kept ({e}), so this can't be undone.");
             }
         }
         if !self.settings.log_path.is_empty() {
-            let pairs: Vec<(PathBuf, PathBuf)> = items
-                .iter()
-                .filter_map(|i| report.moved.get(&i.from).map(|t| (i.from.clone(), t.clone())))
-                .collect();
-            if let Err(e) = rename::append_log(Path::new(&self.settings.log_path), "renamed", &pairs) {
-                log::warn!("could not write the log: {e}");
+            let log = Path::new(&self.settings.log_path);
+            if let Err(e) = rename::append_log(log, "renamed", &report.pairs(&items)) {
+                besides += &format!("\n\nThe renaming could not be logged to {}: {e}", log.display());
             }
         }
         // Retain autonumber: the next batch carries on from here.
         if self.rules.options.retain_number && self.rules.numbering.mode != renom_core::rules::Placement::None {
-            let n = &mut self.rules.numbering;
-            n.start += n.incr * sel.len() as i64;
-            sync::write(&self.ui(), &self.rules);
+            if let Some(next) = next {
+                self.rules.numbering.start = next;
+                sync::write(&self.ui(), &self.rules);
+            }
         }
-        // The same entries selected under their new names.
-        let mut keep: HashSet<PathBuf> = self.selected_paths().into_iter().collect();
-        for (from, to) in &report.moved {
-            keep.remove(from);
-            keep.insert(to.clone());
-        }
+        // The same entries selected under their new names (of files copied,
+        // those copied from).
+        let copied = rules.location.mode == renom_core::rules::LocationMode::Copy;
+        let keep = self
+            .selected_paths()
+            .into_iter()
+            .map(|p| report.moved.get(&p).filter(|_| !copied).cloned().unwrap_or(p))
+            .collect();
         self.list_selecting(keep);
+        if folders_change(&report.undo) {
+            self.refresh_tree();
+        }
         let skipped = items.iter().filter(|i| i.status.is_error()).count();
         if report.ok() {
+            let count = |n: usize| format!("{n} {}", if n == 1 { "entry" } else { "entries" });
+            let done = match (report.renamed, report.changed) {
+                (0, n) if n > 0 => format!("Set the attributes or times of {}", count(n)),
+                (n, 0) => format!("Renamed {}", count(n)),
+                (n, m) => format!("Renamed {}, and set the attributes or times of {m}", count(n)),
+            };
             let msg = format!(
-                "Renamed {} {}{}",
-                report.renamed,
-                if report.renamed == 1 { "entry" } else { "entries" },
+                "{done}{}",
                 if skipped > 0 { format!(" ({skipped} left as they were)") } else { String::new() }
             );
-            if self.settings.confirm_after {
+            if !besides.is_empty() {
+                self.note("Done, but…", &format!("{msg}.{besides}"));
+            } else if self.settings.confirm_after {
                 self.note("Done", &format!("{msg}.\n\nUndo (Ctrl+Z) puts them back."));
             } else {
                 self.toast(&format!("{msg}. Ctrl+Z to undo."), false);
@@ -1724,9 +1844,10 @@ impl App {
             self.note(
                 "Some entries could not be renamed",
                 &format!(
-                    "Renamed {}; {} failed:\n\n{list}\nUndo (Ctrl+Z) puts back those that were renamed.",
+                    "Renamed {}; {} failed:\n\n{list}{}",
                     report.renamed,
-                    report.failed.len()
+                    report.failed.len(),
+                    if besides.is_empty() { "\nUndo (Ctrl+Z) puts back those that were renamed." } else { besides.trim_start_matches('\n') }
                 ),
             );
         }
@@ -1750,23 +1871,23 @@ impl App {
 
     fn undo_now(&mut self) {
         let Some(log) = rename::load_undo() else { return };
-        let failed = rename::undo(&log);
+        let folders = folders_change(&log);
+        let failed = rename::undo_saved(&log);
         if failed.is_empty() {
-            rename::clear_undo();
             self.toast("Undone", false);
         } else {
             let list: String = failed.iter().take(30).map(|(p, e)| format!("{}: {e}\n", p.display())).collect();
             self.note("Some steps could not be undone", &list);
         }
-        // Back are the old names: keep the selection by them.
-        let mut keep: HashSet<PathBuf> = self.selected_paths().into_iter().collect();
-        for s in &log.steps {
-            if let rename::Step::Rename { from, to } = s {
-                if keep.remove(to) {
-                    keep.insert(from.clone());
-                }
-            }
+        if folders {
+            self.refresh_tree();
         }
+        // Back are the old names: keep the selection by them.
+        let keep = self
+            .selected_paths()
+            .into_iter()
+            .map(|p| Some(log.original(&p)).filter(|o| o.symlink_metadata().is_ok()).unwrap_or(p))
+            .collect();
         self.list_selecting(keep);
     }
 
@@ -1781,7 +1902,9 @@ impl App {
         let mut rules = Rules::default();
         rules.options = self.rules.options.clone();
         rules.options.prevent_duplicates = false;
-        let items = rename::plan(&[&f], &[NewName { name: name.to_string(), location: None }], &rules);
+        // Not over another file: only the whole renaming asks about that.
+        rules.options.overwrite = false;
+        let items = rename::plan(&[&f], &[NewName { name: name.to_string(), ..Default::default() }], &rules);
         if let Some(item) = items.first().filter(|i| i.status.is_error()) {
             self.toast(&format!("{name}: {}", item.status.describe()), true);
             return;
@@ -1795,6 +1918,9 @@ impl App {
                 keep.insert(to.clone());
             }
             self.list_selecting(keep);
+            if f.is_dir {
+                self.refresh_tree();
+            }
             self.toast(&format!("Renamed to {name}"), false);
         } else if let Some((_, e)) = report.failed.first() {
             self.toast(e, true);
@@ -1833,8 +1959,8 @@ impl App {
 
     fn preview_dialog(&mut self) {
         self.rules = sync::read(&self.ui(), &self.rules);
-        let (_, _, items) = match self.plan() {
-            Ok(p) => p,
+        let items = match self.plan() {
+            Ok(p) => p.items,
             Err(e) => {
                 self.note("The rules can't be used", &e);
                 return;
@@ -2129,7 +2255,7 @@ impl App {
         let ui = self.ui();
         let g = ui.global::<AppGlobal>();
         let list_size = g.get_list_size();
-        let undo = rename::load_undo().is_some();
+        let undo = rename::has_undo();
         let one = self.selected.iter().filter(|s| **s).count() == 1;
         let actions = vec![
             e("Rename", "Ctrl+R", "rename"),
@@ -2282,11 +2408,7 @@ impl App {
                 }
             }
             "refresh" => self.relist(true),
-            "refresh-tree" => {
-                let f = self.folder.clone();
-                self.init_tree();
-                self.tree_reveal(&f);
-            }
+            "refresh-tree" => self.refresh_tree(),
             "pairs-import" => self.import_pairs(),
             "pairs-view" => {
                 let rows = self
@@ -2583,16 +2705,35 @@ impl App {
     }
 }
 
+/// Whether a renaming (or undoing it) changed what folders there are, so
+/// the tree must be read again.
+fn folders_change(log: &rename::UndoLog) -> bool {
+    log.steps.iter().any(|s| match s {
+        rename::Step::Rename { from, to } => to.is_dir() || from.is_dir(),
+        rename::Step::MakeDir { .. } => true,
+        rename::Step::Copy { to } => to.is_dir(),
+        _ => false,
+    })
+}
+
 /// The folder for paths given to open (the first folder among them, else
 /// the first file's own), and the files among them, to select.
 fn folder_and_selection(paths: &[PathBuf]) -> (Option<PathBuf>, Vec<PathBuf>) {
     let mut select: Vec<PathBuf> = vec![];
     let mut folder = None;
     for p in paths {
-        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+        // A link to a file is itself, in its own folder.
+        let real = match (p.is_dir(), p.parent(), p.file_name()) {
+            (false, Some(dir), Some(name)) => {
+                let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+                std::fs::canonicalize(dir).map(|d| d.join(name))
+            }
+            _ => std::fs::canonicalize(p),
+        };
+        let p = real.unwrap_or_else(|_| p.clone());
         if p.is_dir() && folder.is_none() {
             folder = Some(p);
-        } else if p.exists() {
+        } else if p.symlink_metadata().is_ok() {
             if folder.is_none() {
                 folder = p.parent().map(Path::to_path_buf);
             }

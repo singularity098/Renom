@@ -651,6 +651,8 @@ enum Expr {
 pub struct NewName {
     pub name: String,
     pub location: Option<String>,
+    /// Why there is no new name, when the JavaScript failed.
+    pub error: Option<String>,
 }
 
 /// The rules made ready to apply to many names: expressions compiled once.
@@ -691,10 +693,14 @@ impl Rules {
     /// Whether the rules do anything when renaming (a new name, a new
     /// place, attributes or timestamps).
     pub fn acts(&self) -> bool {
+        self.renames() || self.location.mode != LocationMode::None || self.sets_attributes()
+    }
+
+    /// Whether they set attributes or timestamps (hiding is setting one
+    /// here, though it is done by the name).
+    pub fn sets_attributes(&self) -> bool {
         let s = &self.special;
-        self.renames()
-            || self.location.mode != LocationMode::None
-            || s.read_only != Tri::Keep
+        s.read_only != Tri::Keep
             || s.executable != Tri::Keep
             || s.hidden != Tri::Keep
             || s.modified != Stamp::default()
@@ -720,6 +726,11 @@ impl Rules {
     pub fn compile_with(&self, env: Env) -> Result<Compiled<'_>, RuleError> {
         let err = |panel: &'static str| move |message: String| RuleError { panel, message };
         let exprs = compile_regex(&self.regex).map_err(err("RegEx (1)"))?;
+        for (what, stamp) in [("Modified", &self.special.modified), ("Accessed", &self.special.accessed)] {
+            if let Some(why) = crate::rename::stamp_problem(stamp) {
+                return Err(err("Special (14)")(format!("{what}: {why}")));
+            }
+        }
         Ok(Compiled {
             rules: self,
             env,
@@ -785,10 +796,10 @@ fn compile_regex(r: &RegexRule) -> Result<Vec<Expr>, String> {
 }
 
 /// A name split at its extension: the last dot, unless that is its first
-/// character (`.bashrc` has none).
+/// character (`.bashrc` has none) or its last (`Wait...` has none either).
 pub fn split_name(name: &str) -> (String, String) {
     match name.rfind('.') {
-        Some(i) if i > 0 => (name[..i].to_string(), name[i + 1..].to_string()),
+        Some(i) if i > 0 && i + 1 < name.len() => (name[..i].to_string(), name[i + 1..].to_string()),
         _ => (name.to_string(), String::new()),
     }
 }
@@ -814,7 +825,7 @@ pub struct Counter {
 impl Counter {
     /// The number the next file would get (for "retain autonumber").
     pub fn next(&self, n: &NumberingRule) -> Option<i64> {
-        self.value.map(|v| v + n.incr)
+        self.value.map(|v| v.saturating_add(n.incr))
     }
 }
 
@@ -964,7 +975,7 @@ impl Compiled<'_> {
                 || (n.folder && counter.folder != folder)
                 || (n.brk > 0 && counter.brk != brk);
             let value = match counter.value {
-                Some(v) if !restart => v + n.incr,
+                Some(v) if !restart => v.saturating_add(n.incr),
                 _ => n.start,
             };
             counter.value = Some(value);
@@ -1006,7 +1017,7 @@ impl Compiled<'_> {
 
         // Special (14): JavaScript, last of all.
         #[allow(unused_mut)]
-        let mut location = None;
+        let (mut location, mut error) = (None, None);
         #[cfg(feature = "js")]
         if let Some(js) = &self.js {
             let out = js.run(&crate::js::Input {
@@ -1027,7 +1038,7 @@ impl Compiled<'_> {
                     ext = o.ext;
                     location = o.location;
                 }
-                Err(e) => log::warn!("JavaScript for {}: {e}", file.name),
+                Err(e) => error = Some(format!("JavaScript: {e}")),
             }
             step("JavaScript (14)", &stem, &ext);
         }
@@ -1036,6 +1047,7 @@ impl Compiled<'_> {
         NewName {
             name: join_name(&stem, &ext),
             location,
+            error,
         }
     }
 }
@@ -1082,7 +1094,11 @@ fn place(stem: &str, text: &str, sep: &str, mode: Placement, at: i32) -> String 
 /// is none, as for a photo date of a file that isn't a photo).
 pub fn format_date(file: &FileInfo, d: &AutoDateRule, special: &Special) -> String {
     match file_date(file, d.source, special) {
-        Some(date) => write_date(&(date + Duration::hours(d.offset as i64)), d),
+        Some(date) => date
+            .checked_add_signed(Duration::hours(d.offset as i64))
+            .filter(crate::rename::writable)
+            .map(|date| write_date(&date, d))
+            .unwrap_or_default(),
         None => String::new(),
     }
 }
@@ -1134,7 +1150,20 @@ pub fn write_date(date: &NaiveDateTime, d: &AutoDateRule) -> String {
 pub fn custom_date(date: &NaiveDateTime, pattern: &str) -> String {
     use chrono::TimeZone;
     use std::fmt::Write;
-    let pattern = pattern.replace("%z", "%:z");
+    // (`%%z` is a % and a z.)
+    let mut zoned = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        zoned.push(c);
+        if c == '%' {
+            match chars.next() {
+                Some('z') => zoned.push_str(":z"),
+                Some(c) => zoned.push(c),
+                None => {}
+            }
+        }
+    }
+    let pattern = zoned;
     let local = chrono::Local
         .from_local_datetime(date)
         .earliest()
@@ -1187,7 +1216,9 @@ pub fn format_number(value: i64, n: &NumberingRule) -> String {
         },
     };
     let len = digits.chars().count();
-    let padded = if len < n.pad as usize {
+    // No name is longer than 255.
+    let pad = (n.pad as usize).min(255);
+    let padded = if len < pad {
         let fill = match n.style {
             NumberStyle::Letters if v > 0 => {
                 if upper {
@@ -1198,7 +1229,7 @@ pub fn format_number(value: i64, n: &NumberingRule) -> String {
             }
             _ => '0',
         };
-        let mut s: String = std::iter::repeat_n(fill, n.pad as usize - len).collect();
+        let mut s: String = std::iter::repeat_n(fill, pad - len).collect();
         s.push_str(&digits);
         s
     } else {
@@ -1674,5 +1705,32 @@ mod tests {
         let partial: Rules = serde_json::from_str(r#"{"add":{"prefix":"x"}}"#).unwrap();
         assert_eq!(partial.add.prefix, "x");
         assert_eq!(partial.numbering.start, 1);
+    }
+
+    #[test]
+    fn dots_at_the_end_stay() {
+        assert_eq!(split_name("Wait..."), ("Wait...".to_string(), String::new()));
+        let mut r = Rules::default();
+        assert_eq!(rename(&r, &["Wait...", "x.", "a.b."]), ["Wait...", "x.", "a.b."]);
+        r.add.prefix = "p_".into();
+        assert_eq!(rename(&r, &["Wait...", "x."]), ["p_Wait...", "p_x."]);
+    }
+
+    #[test]
+    fn numbers_past_the_end() {
+        let mut r = Rules::default();
+        r.numbering.mode = Placement::Prefix;
+        r.numbering.start = i64::MAX - 1;
+        r.numbering.pad = 4_000_000_000;
+        let names = rename(&r, &["a", "b", "c"]);
+        assert!(names[2].ends_with(&format!("{}c", i64::MAX)) && names[2].len() <= 256);
+    }
+
+    #[test]
+    fn a_percent_before_a_z() {
+        let t = chrono::NaiveDate::from_ymd_opt(2024, 5, 6).unwrap().and_hms_opt(1, 2, 3).unwrap();
+        assert_eq!(custom_date(&t, "%Y%%z"), "2024%z");
+        assert!(custom_date(&t, "%z").contains(':'));
+        assert_eq!(custom_date(&t, "100%"), "");
     }
 }

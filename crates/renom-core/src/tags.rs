@@ -19,9 +19,20 @@ pub fn expand(text: &str, file: &FileInfo, removed: &str, env: &Env, date: &Auto
     if !text.contains('%') && !text.contains('<') {
         return text.to_string();
     }
-    let text = text.replace("<removed>", removed).replace("<clip>", &env.clipboard);
+    // What a tag stands for is put in as it is: no tags are looked for in
+    // it. `<removed>` and `<clip>` may stand inside a group, so they hold
+    // their places until the end (a NUL can't be in a name).
+    let text = text.replace('\0', "").replace("<removed>", "\0r").replace("<clip>", "\0c");
     let text = expand_groups(&text, file, date);
-    expand_percent(&text, file)
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(i) = rest.find('\0') {
+        out.push_str(&rest[..i]);
+        out.push_str(if rest[i + 1..].starts_with('r') { removed } else { &env.clipboard });
+        rest = &rest[i + 2..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `<…(tag)…>` groups.
@@ -33,15 +44,15 @@ fn expand_groups(text: &str, file: &FileInfo, date: &AutoDateRule) -> String {
             break;
         };
         let inner = &rest[open + 1..close];
-        out.push_str(&rest[..open]);
+        out.push_str(&expand_percent(&rest[..open], file));
         if inner.contains('(') && inner.contains(')') {
             out.push_str(&expand_group(inner, file, date));
         } else {
-            out.push_str(&rest[open..=close]);
+            out.push_str(&expand_percent(&rest[open..=close], file));
         }
         rest = &rest[close + 1..];
     }
-    out.push_str(rest);
+    out.push_str(&expand_percent(rest, file));
     out
 }
 
@@ -52,15 +63,15 @@ fn expand_group(inner: &str, file: &FileInfo, date: &AutoDateRule) -> String {
         let Some(close) = rest[open..].find(')').map(|c| open + c) else {
             break;
         };
-        out.push_str(&rest[..open]);
-        let value = tag_value(&rest[open + 1..close], file, date);
+        out.push_str(&expand_percent(&rest[..open], file));
+        let value = tag_value(&rest[open + 1..close], file, date).replace('\0', "");
         if value.is_empty() {
             return String::new();
         }
         out.push_str(&value);
         rest = &rest[close + 1..];
     }
-    out.push_str(rest);
+    out.push_str(&expand_percent(rest, file));
     out
 }
 
@@ -145,7 +156,7 @@ fn expand_percent(text: &str, file: &FileInfo) -> String {
                 _ => ("%".to_string(), 0),
             }
         };
-        out.push_str(&value);
+        out.push_str(&value.replace('\0', ""));
         rest = &after[used..];
     }
     out.push_str(rest);
@@ -177,5 +188,10 @@ mod tests {
         assert_eq!(expand("<(hash:crc32)>", &f, "", &env, &d).len(), 8);
         assert_eq!(expand("<b> <removed>", &f, "cut", &env, &d), "<b> cut");
         assert_eq!(expand("[%ma]", &f, "", &env, &d), "[]");
+        // What a tag stands for isn't read for tags again.
+        let clip = Env { clipboard: "%z <removed>".into() };
+        assert_eq!(expand("<removed> %k <clip>", &f, "50%zoom", &clip, &d), "50%zoom 3 %z <removed>");
+        assert_eq!(expand("<(id3:artist) <removed>>", &f, "cut", &env, &d), "Band cut");
+        assert_eq!(expand("<b %k", &f, "", &env, &d), "<b 3");
     }
 }
