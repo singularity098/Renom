@@ -282,6 +282,10 @@ export global App {
     in property <int> update-channel;
     in property <string> update-notice;
     callback set-update-check(bool);
+    // Check Now: what it answered, and whether there's a later build to open.
+    in property <string> update-status;
+    in property <bool> update-newer;
+    callback check-update-now();
     callback set-update-channel(int);
     callback open-update();
     callback dismiss-update();

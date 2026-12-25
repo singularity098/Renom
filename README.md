@@ -141,8 +141,8 @@ No GitHub account needed:
 - [Development build](https://github.com/singularity098/renom/releases/tag/dev): the newest code, less tested
 
 Once a day Renom looks whether there's a newer build and shows a notice that
-opens its release page; turn that off or pick development builds in Settings,
-under Updates (these choices are kept, unlike the other settings). It never
+opens its release page; turn that off, pick development builds or check at once
+with Check Now in About (these choices are kept, unlike the settings). It never
 downloads or installs anything.
 
 Every push builds `Renom-<version>-linux-x86_64.tar.gz` (on the

@@ -213,48 +213,82 @@ export component LunarMagmaLogo inherits Rectangle {
     }
 }
 
-export component AboutDialog inherits Modal {
-    heading: "About Renom";
-    card-width: 600px;
-    card-height: 600px;
-    close => { App.action("close-about"); }
-    enter => { App.action("close-about"); }
-    Image {
-        source: @image-url("../../../assets/renom-logo.svg");
-        height: 150px;
-        image-fit: contain;
+// The update check: on or off, which builds, and Check Now with what it answered.
+component UpdateControls inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        BigButton { text: App.update-check ? "Update check: on" : "Update check: off"; clicked => { App.set-update-check(!App.update-check); } }
+        BigButton { text: "Releases"; primary: App.update-channel == 0; clicked => { App.set-update-channel(0); } }
+        BigButton { text: "Dev builds"; primary: App.update-channel == 1; clicked => { App.set-update-channel(1); } }
     }
     Text {
-        text: App.version;
-        color: Theme.accent;
-        horizontal-alignment: center;
-        font-weight: Theme.regular;
-    }
-    Text {
-        text: "A bulk file renamer for Linux: regular expressions, replacing, removing, case, numbering, dates, folder names, EXIF and MP3 tags, attributes and timestamps, and JavaScript, in a window or on the command line (renom --help).";
-        color: Theme.text-dim;
-        font-size: Theme.font-small + 1px;
-        wrap: word-wrap;
-        horizontal-alignment: center;
-    }
-    Rectangle { height: 1px; background: Theme.border; }
-    Text {
-        text: "Free software by";
-        color: Theme.text-faint;
+        text: App.update-status;
         font-size: Theme.font-small;
+        color: Theme.text-dim;
         horizontal-alignment: center;
+        wrap: word-wrap;
     }
     HorizontalLayout {
         alignment: center;
-        LunarMagmaLogo { }
+        spacing: 8px;
+        BigButton { text: "Check Now"; clicked => { App.check-update-now(); } }
+        if App.update-newer: BigButton { text: "Get it"; clicked => { App.open-update(); } }
     }
-    Text {
-        text: "Under the MIT licence. Made with Slint; the Jost font is under the SIL Open Font Licence.";
-        color: Theme.text-dim;
-        font-size: Theme.font-small;
-        horizontal-alignment: center;
-        wrap: word-wrap;
+}
+
+export component AboutDialog inherits Modal {
+    heading: "About Renom";
+    card-width: 600px;
+    card-height: 720px;
+    close => { App.action("close-about"); }
+    enter => { App.action("close-about"); }
+    ScrollView {
         vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 12px;
+            padding-right: 10px;
+            alignment: start;
+                Image {
+                    source: @image-url("../../../assets/renom-logo.svg");
+                    height: 150px;
+                    image-fit: contain;
+                }
+                Text {
+                    text: App.version;
+                    color: Theme.accent;
+                    horizontal-alignment: center;
+                    font-weight: Theme.regular;
+                }
+                Text {
+                    text: "A bulk file renamer for Linux: regular expressions, replacing, removing, case, numbering, dates, folder names, EXIF and MP3 tags, attributes and timestamps, and JavaScript, in a window or on the command line (renom --help).";
+                    color: Theme.text-dim;
+                    font-size: Theme.font-small + 1px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                Text {
+                    text: "Free software by";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    LunarMagmaLogo { }
+                }
+                Text {
+                    text: "Under the MIT licence. Made with Slint; the Jost font is under the SIL Open Font Licence.";
+                    color: Theme.text-dim;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                UpdateControls { }
+        }
     }
     HorizontalLayout {
         alignment: center;
@@ -355,20 +389,6 @@ export component SettingsPanel inherits Rectangle {
                         label: "Log renaming to a file";
                         detail: App.log-path == "" ? "Off" : App.log-path;
                         BigButton { y: (parent.height - self.height) / 2; text: App.log-path == "" ? "Choose…" : "Stop"; clicked => { if App.log-path == "" { App.choose-log(); } else { App.action("log-off"); } } }
-                    }
-                }
-                SectionTitle { text: "UPDATES"; }
-                Card {
-                    SettingRow {
-                        label: "Check for updates";
-                        detail: "Once a day; a notice when there's a newer build. Nothing is sent or downloaded";
-                        Toggle { y: (parent.height - self.height) / 2; checked: App.update-check; toggled(v) => { App.set-update-check(v); } }
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 8px;
-                        Chip { text: "Releases"; selected: App.update-channel == 0; clicked => { App.set-update-channel(0); } }
-                        Chip { text: "Dev builds"; selected: App.update-channel == 1; clicked => { App.set-update-channel(1); } }
                     }
                 }
                 SectionTitle { text: "THE LIST"; }
