@@ -410,5 +410,9 @@ export component SettingsPanel inherits Rectangle {
                 }
             }
         }
+        HorizontalLayout {
+            alignment: center;
+            BigButton { text: "About Renom"; clicked => { App.action("about"); } }
+        }
     }
 }

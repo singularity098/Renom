@@ -283,7 +283,6 @@ component TopBar inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        IconButton { y: (parent.height - self.height) / 2; icon: Icons.info-line; tip: "About Renom"; clicked => { App.action("about"); } }
         IconButton { y: (parent.height - self.height) / 2; icon: Icons.gear-line; tip: "Settings"; clicked => { App.settings-shown = true; } }
         IconButton { y: (parent.height - self.height) / 2; icon: root.fullscreen ? Icons.fullscreen-exit-line : Icons.fullscreen-line; tip: root.fullscreen ? "Leave fullscreen (Ctrl+F11)" : "Fullscreen (Ctrl+F11)"; clicked => { root.toggle-fullscreen(); } }
         if !root.fullscreen: IconButton { y: (parent.height - self.height) / 2; icon: Icons.minimize-line; tip: "Minimise"; clicked => { root.minimize(); } }
