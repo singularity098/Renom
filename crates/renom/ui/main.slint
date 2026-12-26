@@ -220,12 +220,10 @@ component MenuLayer inherits Rectangle {
 
 component TopBar inherits Rectangle {
     in property <bool> maximized;
-    in property <bool> fullscreen;
     callback start-drag;
     callback toggle-maximize;
     callback minimize;
     callback close-window;
-    callback toggle-fullscreen;
     callback done;
     background: #00000066;
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
@@ -284,9 +282,8 @@ component TopBar inherits Rectangle {
             overflow: elide;
         }
         IconButton { y: (parent.height - self.height) / 2; icon: Icons.gear-line; tip: "Settings"; clicked => { App.settings-shown = true; } }
-        IconButton { y: (parent.height - self.height) / 2; icon: root.fullscreen ? Icons.fullscreen-exit-line : Icons.fullscreen-line; tip: root.fullscreen ? "Leave fullscreen (Ctrl+F11)" : "Fullscreen (Ctrl+F11)"; clicked => { root.toggle-fullscreen(); } }
-        if !root.fullscreen: IconButton { y: (parent.height - self.height) / 2; icon: Icons.minimize-line; tip: "Minimise"; clicked => { root.minimize(); } }
-        if !root.fullscreen: IconButton { y: (parent.height - self.height) / 2; icon: root.maximized ? Icons.restore-line : Icons.maximize-line; weight: 1.6; tip: root.maximized ? "Restore" : "Maximise"; clicked => { root.toggle-maximize(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.minimize-line; tip: "Minimise"; clicked => { root.minimize(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: root.maximized ? Icons.restore-line : Icons.maximize-line; weight: 1.6; tip: root.maximized ? "Restore" : "Maximise"; clicked => { root.toggle-maximize(); } }
         IconButton { y: (parent.height - self.height) / 2; icon: Icons.close; hot: corner.has-hover; held: corner.pressed; tip: "Quit"; clicked => { root.close-window(); } }
     }
     // Maximised, the close button reaches into the screen's corner: the
@@ -296,7 +293,7 @@ component TopBar inherits Rectangle {
         y: 0;
         width: 38px;
         height: parent.height;
-        enabled: root.maximized || root.fullscreen;
+        enabled: root.maximized;
         clicked => { root.close-window(); }
     }
 }
@@ -534,12 +531,10 @@ export component MainWindow inherits Window {
         y: 0;
         height: root.top-inset;
         maximized: root.window-maximized;
-        fullscreen: root.fullscreen;
         start-drag => { root.start-drag(); }
         toggle-maximize => { root.toggle-maximize(); }
         minimize => { root.minimize-window(); }
         close-window => { root.close-window(); }
-        toggle-fullscreen => { root.toggle-fullscreen(); }
         done => { keys.focus(); }
     }
     if root.fullscreen: IconButton {

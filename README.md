@@ -56,7 +56,7 @@ folder; `renom rules.json` with a preset).
   extensions as part of the name, ask before and report after renaming, a
   log file) and Special (editors for the character translations, the
   JavaScript renaming and the filter condition).
-* **Settings** (the gear in the title bar, beside fullscreen):
+* **Settings** (the gear in the title bar):
   twelve themes (Laser, Ember, Iris, Abyss, Phosphor, Synthwave, Gold Leaf,
   Aurora, Blood Moon, Glacier, Graphite, Oxide), zoom, *Allow only one
   instance*, asking and reporting, logging and the list's columns. About Renom,
